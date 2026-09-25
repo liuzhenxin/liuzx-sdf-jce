@@ -105,6 +105,18 @@ JCE 要求 provider jar 及其依赖 jar 由同一签名者签名（见 `pom.xml
 
 密钥生成与轮换步骤见 [`doc/SIGNING-KEY-ROTATION.md`](doc/SIGNING-KEY-ROTATION.md)。
 
+### 3.2 依赖版本升级
+
+依赖 JAR 的签名采用 `target/lib/*.jar` 通用模式（ant fileset），**升级 JNA/Gson 等依赖版本时
+无需改动签名配置**：
+
+1. 在 `pom.xml` 修改依赖版本（`jna` / `gson`）；
+2. `mvn clean package -DskipTests`；
+3. 运行 `scripts/verify-signed-libs.sh`，确认 `target/lib` 下**每个** jar 均输出
+   `jar 已验证`；
+4. 若运行期出现 `JCE cannot authenticate the provider LiuZX`，首先查看该脚本输出——
+   通常是某个依赖 jar 未被签名。
+
 ## 4. 发布
 
 > **推荐：一键脚本**（完成打包 → 发布 → 打 tag → 升级到下一个 `-SNAPSHOT`）
