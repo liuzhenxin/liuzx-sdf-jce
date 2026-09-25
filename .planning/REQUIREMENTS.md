@@ -111,8 +111,8 @@
 | SEC-02 | Phase 2 | Complete |
 | SEC-03 | Phase 2 | Complete |
 | SEC-04 | Phase 2 | Complete |
-| BUILD-04 | Phase 3 | Pending |
-| BUILD-02 | Phase 3 | Pending |
+| BUILD-04 | Phase 3 | Complete |
+| BUILD-02 | Phase 3 | Complete |
 | BUILD-01 | Phase 4 | Pending |
 | BUILD-03 | Phase 4 | Pending |
 | TEST-01 | Phase 4 | Pending |
