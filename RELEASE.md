@@ -134,6 +134,18 @@ JCE 要求 provider jar 及其依赖 jar 由同一签名者签名（见 `pom.xml
 > 提交 `chore(release): 发布 X.Y.Z 到 Maven Central` 并打 `vX.Y.Z` tag → pom 改为 `X.Y.(Z+1)-SNAPSHOT` 并提交。
 > 以下手动步骤保留作参考/排错使用。
 
+### 4.0 发布前/后校验
+
+```bash
+# 发布前：干净本地仓库复现构建 + 依赖签名校验
+./scripts/clean-build-check.sh
+
+# 发布后：产物完整性校验（主 jar / -sources / -javadoc / .asc / 签名 / 正式版本）
+./scripts/verify-release-artifacts.sh <version>
+```
+
+两者均退出 0 后再认为发布可信。
+
 ### 4.1 手动方式
 
 1. 把 `pom.xml` 版本改为**非 SNAPSHOT**（Central 拒收 SNAPSHOT）：
@@ -170,6 +182,7 @@ JCE 要求 provider jar 及其依赖 jar 由同一签名者签名（见 `pom.xml
 | javadoc 报错中断 | release profile 已配 `doclint=none`，仍报错则看具体错误（多为源码注释问题） |
 | `mvn deploy` 提示无 distributionManagement | 忘了加 `-Prelease` |
 | GPG 显示 `key default` 或等待输入 | 忘了启用 settings 中的 `gpg-signing` profile，或当前进程无权访问 `~/.gnupg` |
+| TSA 时间戳服务不可达（`jarsigner: Unexpected end of file from server`） | 时间戳服务瞬时故障。重试；或用 `-Djce.tsa=<其他 RFC 3161 服务>`；或在受限网络下将 `jce.tsa` 留空（签名仍有效，仅失去长期时间戳证明） |
 | 发布失败被拒 | 检查 Portal 上校验报告，通常是元数据/签名问题，修正后重新 deploy |
 
 ## 附：本地运行（不发布）
