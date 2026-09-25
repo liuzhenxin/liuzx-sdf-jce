@@ -173,12 +173,12 @@
             </plugin>
 
             <!--
-                4. Sign the dependency jars copied to target/lib.
+                4. Sign every dependency jar copied to target/lib.
                 JCE 框架(JarVerifier)不仅验证 provider 主 jar，还会沿 manifest 的
                 Class-Path 逐个验证依赖 jar。若依赖 jar 未签名，运行时 Cipher/Mac/
                 KeyGenerator 会抛 "JCE cannot authenticate the provider LiuZX"。
-                故用同一证书(jarsigner 每次只能签一个 jar)逐个签名。
-                注意：若调整依赖版本，需同步更新这里的文件名。
+                这里对 target/lib/*.jar 做通用签名（ant fileset），升级或新增依赖
+                无需改动配置。校验：scripts/verify-signed-libs.sh。
             -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -193,20 +193,14 @@
                         </goals>
                         <configuration>
                             <target>
-                                <signjar jar="${project.build.directory}/lib/jna-5.10.0.jar"
-                                         alias="${jce.keystore.alias}"
+                                <signjar alias="${jce.keystore.alias}"
                                          storepass="${jce.storepass}"
                                          keypass="${jce.keypass}"
                                          keystore="${jce.keystore}"
                                          tsaurl="${jce.tsa}"
-                                         lazy="true"/>
-                                <signjar jar="${project.build.directory}/lib/gson-2.9.0.jar"
-                                         alias="${jce.keystore.alias}"
-                                         storepass="${jce.storepass}"
-                                         keypass="${jce.keypass}"
-                                         keystore="${jce.keystore}"
-                                         tsaurl="${jce.tsa}"
-                                         lazy="true"/>
+                                         lazy="true">
+                                    <fileset dir="${project.build.directory}/lib" includes="*.jar"/>
+                                </signjar>
                             </target>
                         </configuration>
                     </execution>
