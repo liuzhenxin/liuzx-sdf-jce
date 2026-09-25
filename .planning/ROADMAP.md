@@ -56,7 +56,7 @@ Plans:
 - [x] 02-03: 冒烟打包默认脱敏 + `PACK_INCLUDE_CONF` 显式开关与告警
 - [x] 02-04: 轮换签名密钥库为强口令并文档化（含人工步骤）
 
-### Phase 3: 可复现构建与依赖签名
+### Phase 3: 可复现构建与依赖签名 (reproducible-build)
 **Goal**: 依赖升级不再悄悄破坏 JCE 认证，发布流程可在干净环境复现
 **Depends on**: Phase 2
 **Requirements**: [BUILD-04, BUILD-02]
@@ -64,7 +64,11 @@ Plans:
   1. 依赖 JAR 签名改为按 `target/lib/*.jar` 批量处理，`pom.xml` 中不再出现带版本号的文件名
   2. 将 JNA 或 Gson 版本提升一个补丁版本后，`mvn clean package` 产出的 Provider 仍能被 JCE 认证
   3. 发布流程可在无预置本地状态的环境按文档步骤复现，凭据全部外部注入
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 03-01: 依赖签名改为 `target/lib/*.jar` 通用签名 + 全签名校验脚本
+- [ ] 03-02: 发布产物校验与干净仓库复现脚本 + TSA 处置文档
 
 ### Phase 4: 测试基线与 CI 门禁
 **Goal**: 让回归在合并前被自动捕获，硬件无关逻辑有可运行的保护网
