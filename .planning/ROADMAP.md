@@ -67,7 +67,7 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 03-01: 依赖签名改为 `target/lib/*.jar` 通用签名 + 全签名校验脚本
+- [x] 03-01: 依赖签名改为 `target/lib/*.jar` 通用签名 + 全签名校验脚本
 - [ ] 03-02: 发布产物校验与干净仓库复现脚本 + TSA 处置文档
 
 ### Phase 4: 测试基线与 CI 门禁
@@ -122,7 +122,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 |-------|----------------|--------|-----------|
 | 1. 消费方 API Façade | 4/4 | Complete   | 2026-09-24 |
 | 2. 凭据与密钥安全 | 4/4 | Complete   | 2026-09-25 |
-| 3. 可复现构建与依赖签名 | 0/0 | Not started | - |
+| 3. 可复现构建与依赖签名 | 1/2 | In Progress|  |
 | 4. 测试基线与 CI 门禁 | 0/0 | Not started | - |
 | 5. 文档与指导一致性 | 0/0 | Not started | - |
 | 6. 配置与会话层重构 | 0/0 | Not started | - |
