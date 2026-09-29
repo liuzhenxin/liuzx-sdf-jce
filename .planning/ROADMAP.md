@@ -86,7 +86,7 @@ Plans:
 - [x] 04-02: GitHub Actions CI（编译 + 单测，无需签名凭据）
 - [x] 04-03: Cipher SPI 惰性会话 + 负路径测试
 
-### Phase 5: 文档与指导一致性
+### Phase 5: 文档与指导一致性 (docs-consistency)
 **Goal**: 人（和 AI agent）阅读的文档与代码现状一致，不再引导出错误做法
 **Depends on**: Phase 4
 **Requirements**: [DOCS-01, DOCS-02, DOCS-03]
@@ -94,7 +94,11 @@ Plans:
   1. `README.md` 的版本号、示例 JAR 名、测试描述与 `pom.xml` 及实际行为一致
   2. 三份指导文档对 Provider 名称、算法清单、配置格式、Java 版本、目录结构的描述一致
   3. 仓库根指导文件命名不再与工作区级 `AGENTS.md` 语义冲突
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 05-01: README 版本/示例/变更日志对齐 + 文档断言脚本
+- [ ] 05-02: 根指导文件改名 CODEBUDDY.md + 三份指导文档事实修正
 
 ### Phase 6: 配置与会话层重构
 **Goal**: 在测试保护下拆分高复杂度类，消除隐藏的静态状态与资源泄漏
