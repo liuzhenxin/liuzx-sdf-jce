@@ -220,6 +220,17 @@ mvn test -Pshudun-it          # 仅 ShudunIT
 
 > 新增任何需要真实设备的测试类，必须加 `@Tag("hardware")`，否则会破坏默认构建。
 
+### 6. CI
+
+GitHub Actions（`.github/workflows/ci.yml`）在 push（`main`）与 PR 上执行：
+
+```bash
+mvn -B -ntp test
+```
+
+即仅编译 + 硬件无关单测，**不执行签名/发布**，因此不需要任何签名凭据。本地可用同一命令复现
+CI 结果；真机验证仍由人工在连接设备的环境用 `-Phardware-tests` 执行。
+
 ---
 
 ## ⚙️ 配置
