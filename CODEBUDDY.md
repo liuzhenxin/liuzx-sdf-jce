@@ -1,6 +1,15 @@
 # CODEBUDDY.md This file provides guidance to CodeBuddy when working with code in this repository.
 
+> 本仓库的 agent 指导文件为 `CODEBUDDY.md`（原 `AGENTS.md` 已改名，避免与工作区级 `AGENTS.md` 混淆）。
+
 ## 项目概述
+
+这是基于 **GM/T 0018-2012《密码设备应用接口规范》** 的 Java JCE Provider。
+
+**Provider 名称**：主名为 `LiuZX`（`LiuZXProvider.PROVIDER_NAME`）；旧名 `liuzx` 由
+`LegacyLiuZXProvider` 兼容注册，仅用于向后兼容，新代码请使用 `LiuZX`。
+
+**Java 版本**：源码级别 `1.8`（`maven.compiler.source/target=1.8`），构建可使用 JDK 25。
 
 这是一个基于 **GM/T 0018-2012《密码设备应用接口规范》** 实现的 Java JCE Provider 项目。项目为 Java 应用程序提供符合标准 JCE 架构的密码学服务，通过标准 API 与支持 SDF 接口的密码设备（如加密机、UKey 等）进行交互。
 
@@ -8,12 +17,14 @@
 
 - **符合 JCE 标准**: 可通过 `Security.addProvider()` 动态注册，支持标准 JCE API
 - **国密算法支持**:
-  - **SM2**: 内部/外部密钥对的签名、验签、加密、解密
+  - **SM2**: 内部/外部密钥对的签名、验签、加密、解密，以及密钥协商（ECDH）
   - **SM3**: 消息摘要计算
-  - **SM4**: ECB 和 CBC 模式的加密与解密
+  - **SM4**: ECB / CBC / CFB / OFB 四种模式（PKCS5Padding / NoPadding），内部密钥（`SDFSM4Keys.internalKey(index)`）与 SM4-MAC
 - **RSA 算法支持**:
-  - 内部密钥（硬件密钥）的签名、验签、加密、解密
-  - 外部密钥对的生成和加密运算
+  - 内部密钥（硬件密钥）的签名、验签、加密、解密（支持最大 4096 位）
+  - 外部密钥对的生成和加密运算；数盾厂商使用变长 `packed` RSA 结构布局
+- **ECDSA / EdDSA / DSA**: 内部密钥签名与验签（需厂商库导出对应函数；数盾未导出，故在数盾设备上不可用）
+- **HMAC**: HmacSM3 / HmacSHA1 / HmacSHA256 / HmacSHA512
 - **硬件密钥支持**: 支持使用存储在密码设备内部的密钥对进行密码运算，私钥永不离开硬件
 - **跨平台**: 支持 Linux/Windows/macOS，支持 x86_64/aarch64 架构
 - **可配置日志系统**: 内置无第三方依赖的日志系统，支持配置文件控制
@@ -199,7 +210,8 @@ run.bat
 mvn test
 ```
 
-注意：默认配置中测试被跳过（`<skipTests>true</skipTests>`），如需运行测试需要修改 `pom.xml`。
+注意：`mvn test` 默认运行硬件无关单元测试；带 `@Tag("hardware")` 的真机测试默认被排除，
+需用 `mvn test -Phardware-tests`（需连接真实设备）。
 
 ## 配置说明
 
@@ -214,8 +226,16 @@ mvn test
     "Dysx": {
       "platforms": {
         "linux": {
-          "x86_64": "/usr/local/lib/sdfso/libsdf_crypto.so",
-          "aarch64": "/home/gemotech/soft/libsdf/libsdf.so"
+          "x86_64": {
+            "path": "/usr/local/lib/sdfso/libsdf_crypto.so",
+            "sha256": "<64 位十六进制摘要，可选>",
+            "rsaKeyLayout": "standard"
+          },
+          "aarch64": {
+            "path": "classpath:native/shudun/linux-aarch64/libsdhsmcrypto.so",
+            "sha256": "<64 位十六进制摘要>",
+            "rsaKeyLayout": "packed"
+          }
         },
         "windows": {
           "x86_64": "C:/Sansec/windows_x86_64/sdf.dll"
@@ -231,7 +251,21 @@ mvn test
 ```
 
 - `defaultVendor`: 默认使用的厂商配置
-- `vendors`: 支持多个厂商配置
+- `vendors`: 支持多个厂商配置；值可为路径字符串，或含 `path` / `sha256` / `rsaKeyLayout` 的对象
+- `sha256`: 可选，加载前校验原生库完整性（`classpath:` 资源推荐必填）
+- `rsaKeyLayout`: `standard`（定长右对齐）或 `packed`（厂商变长布局，如数盾）
+
+运行时可用 `-D` 覆盖（不修改 JAR）：
+
+| 属性 | 作用 |
+|---|---|
+| `liuzx.sdf.vendor` | 覆盖 `defaultVendor` |
+| `liuzx.sdf.library.path` | 显式原生库绝对路径（最高优先级） |
+| `liuzx.sdf.profile.path` | 外部 profile JSON 路径 |
+| `liuzx.sdf.vendor-config.path` | 厂商配置 文件/目录（回退打开用） |
+| `liuzx.sdf.rsa-key-layout` | 覆盖 RSA 结构布局 |
+| `liuzx.sdf.session.pool-size` | 会话池大小（默认 16） |
+| `liuzx.sdf.library.fallback-enabled` | 短名回退（默认关） |
 - `platforms`: 根据操作系统和 CPU 架构定义动态库路径
 
 ### 日志配置 (`liuzx-jce.properties`)
@@ -269,18 +303,18 @@ import java.security.KeyPair;
 import java.security.Signature;
 
 // 生成 SM2 密钥对
-KeyPairGenerator kpg = KeyPairGenerator.getInstance("SM2", "liuzx");
+KeyPairGenerator kpg = KeyPairGenerator.getInstance("SM2", "LiuZX");
 kpg.initialize(256);
 KeyPair keyPair = kpg.generateKeyPair();
 
 // 签名
-Signature signer = Signature.getInstance("SM3withSM2", "liuzx");
+Signature signer = Signature.getInstance("SM3withSM2", "LiuZX");
 signer.initSign(keyPair.getPrivate());
 signer.update("Hello, World!".getBytes());
 byte[] signature = signer.sign();
 
 // 验签
-Signature verifier = Signature.getInstance("SM3withSM2", "liuzx");
+Signature verifier = Signature.getInstance("SM3withSM2", "LiuZX");
 verifier.initVerify(keyPair.getPublic());
 verifier.update("Hello, World!".getBytes());
 boolean result = verifier.verify(signature);
@@ -292,12 +326,12 @@ boolean result = verifier.verify(signature);
 import org.liuzx.jce.provider.asymmetric.sm2.SM2InternalKeyGenParameterSpec;
 
 // 加载内部密钥（密钥索引为 1）
-KeyPairGenerator kpg = KeyPairGenerator.getInstance("SM2", "liuzx");
+KeyPairGenerator kpg = KeyPairGenerator.getInstance("SM2", "LiuZX");
 kpg.initialize(new SM2InternalKeyGenParameterSpec(1, SM2InternalKeyGenParameterSpec.KeyType.SIGN));
 KeyPair keyPairRef = kpg.generateKeyPair();
 
 // 使用内部密钥进行签名
-Signature signer = Signature.getInstance("SM3withSM2", "liuzx");
+Signature signer = Signature.getInstance("SM3withSM2", "LiuZX");
 signer.initSign(keyPairRef.getPrivate()); // 私钥永不离开硬件
 signer.update("Hello, World!".getBytes());
 byte[] signature = signer.sign();
@@ -312,16 +346,16 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.IvParameterSpec;
 
 // 生成 SM4 密钥
-KeyGenerator kg = KeyGenerator.getInstance("SM4", "liuzx");
+KeyGenerator kg = KeyGenerator.getInstance("SM4", "LiuZX");
 kg.init(128);
 SecretKey secretKey = kg.generateKey();
 
 // CBC 模式加密
 byte[] iv = new byte[16];
-SecureRandom.getInstance("SDF", "liuzx").nextBytes(iv);
+SecureRandom.getInstance("SDF", "LiuZX").nextBytes(iv);
 IvParameterSpec ivSpec = new IvParameterSpec(iv);
 
-Cipher cipher = Cipher.getInstance("SM4/CBC/PKCS5Padding", "liuzx");
+Cipher cipher = Cipher.getInstance("SM4/CBC/PKCS5Padding", "LiuZX");
 cipher.init(Cipher.ENCRYPT_MODE, secretKey, ivSpec);
 byte[] ciphertext = cipher.doFinal("Hello, World!".getBytes());
 
@@ -338,12 +372,12 @@ import java.security.KeyPair;
 import javax.crypto.Cipher;
 
 // 生成 RSA 密钥对
-KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA", "liuzx");
+KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA", "LiuZX");
 kpg.initialize(2048);
 KeyPair keyPair = kpg.generateKeyPair();
 
 // 加密
-Cipher cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding", "liuzx");
+Cipher cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding", "LiuZX");
 cipher.init(Cipher.ENCRYPT_MODE, keyPair.getPublic());
 byte[] ciphertext = cipher.doFinal("Hello, World!".getBytes());
 
@@ -383,7 +417,7 @@ byte[] plaintext = cipher.doFinal(ciphertext);
 
 ### 添加新算法时的修改清单
 
-1. 在 `LiuZXProvider.java` 的 `populateServices()` 方法中注册服务（使用 `putService()`）
+1. 在 `LiuZXProvider.java` 的 `registerServices()` 方法中用 `put("<Service>.<Name>", "<SPI 类>")` 注册服务
 2. 在对应包下实现 SPI 类（继承对应的 SPI 基类，如 `SignatureSpi`、`CipherSpi` 等）
 3. 如需要支持密钥参数规范，在包路径下添加对应的 `XXXGenParameterSpec` 类
 4. 如需支持内部密钥，添加对应的 `InternalKeyGenParameterSpec` 类
@@ -448,7 +482,7 @@ byte[] plaintext = cipher.doFinal(ciphertext);
 **解决方案**:
 - 确认 JAR 包已正确签名
 - 检查 `keystore.jks` 文件是否存在
-- 验证密码配置是否正确（默认：`123456`）
+- 确认 `~/.m2/settings.xml` 的 `jce-signing` profile 已配置且已加入 `<activeProfiles>`（见 `RELEASE.md`）
 
 ### 3. 内部密钥访问失败
 

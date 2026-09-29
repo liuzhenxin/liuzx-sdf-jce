@@ -38,7 +38,7 @@ liuzx-sdf-jce
 
 ## 三、技术栈要求
 
-- **主框架**：JDK 25
+- **源码级别**：Java `1.8`（`maven.compiler.source/target=1.8`）；构建可使用 JDK 25
 - **构建工具**：Maven
 - **核心依赖**：
   - `net.java.dev.jna:jna:5.10.0`
@@ -90,11 +90,9 @@ liuzx-sdf-jce
 ### 构建与打包
 
 - 使用 `mvn clean package` 进行项目的构建与打包。
-- 使用 `maven-jarsigner-plugin` 对生成的 JAR 文件进行签名，配置如下：
-  - `keystore`: `${project.basedir}/keystore.jks`
-  - `alias`: `dayou`
-  - `storepass`: `123456`
-  - `keypass`: `123456`
+- 使用 `maven-jarsigner-plugin` 对主 JAR 及 `target/lib/*.jar` 签名（消费方 JCE 认证要求）。
+  签名**口令不写入仓库**，由 `~/.m2/settings.xml` 的 `jce-signing` profile 注入；
+  缺凭据时 `package` 阶段会明确报错。详见 `RELEASE.md` 与 `doc/SIGNING-KEY-ROTATION.md`。
 
 ### 依赖信息总结
 
