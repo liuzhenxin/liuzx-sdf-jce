@@ -34,7 +34,7 @@ import java.security.interfaces.RSAPublicKey;
  */
 public class RSACipherSpi extends CipherSpi {
 
-    private final SDFSessionManager sessionManager;
+    private volatile SDFSessionManager sessionManager;
     private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 
     private int opmode;
@@ -46,7 +46,21 @@ public class RSACipherSpi extends CipherSpi {
     private SecureRandom secureRandom = new SecureRandom();
 
     public RSACipherSpi() {
-        this.sessionManager = SDFSessionManager.getInstance();
+    }
+
+    /** 惰性获取会话管理器（首次需要设备时才加载本地库）。 */
+    private SDFSessionManager sessionManager() {
+        SDFSessionManager manager = sessionManager;
+        if (manager == null) {
+            synchronized (this) {
+                manager = sessionManager;
+                if (manager == null) {
+                    manager = SDFSessionManager.getInstance();
+                    sessionManager = manager;
+                }
+            }
+        }
+        return manager;
     }
 
     @Override
@@ -98,7 +112,7 @@ public class RSACipherSpi extends CipherSpi {
         byte[] data = buffer.toByteArray();
         buffer.reset();
 
-        try (SDFSession session = sessionManager.borrowSession()) {
+        try (SDFSession session = sessionManager().borrowSession()) {
             if (opmode == Cipher.ENCRYPT_MODE) {
                 return doEncrypt(session, data);
             } else {
@@ -112,7 +126,7 @@ public class RSACipherSpi extends CipherSpi {
     }
 
     private byte[] doEncrypt(SDFSession session, byte[] data) throws Exception {
-        SDFLibrary sdf = sessionManager.getSdfLibrary();
+        SDFLibrary sdf = sessionManager().getSdfLibrary();
         int keySizeBytes = publicKey.getModulus().bitLength() / 8;
         if (!"NoPadding".equals(padding)) {
             data = pkcs1Pad(data, keySizeBytes);
@@ -139,7 +153,7 @@ public class RSACipherSpi extends CipherSpi {
     }
 
     private byte[] doDecrypt(SDFSession session, byte[] data) throws Exception {
-        SDFLibrary sdf = sessionManager.getSdfLibrary();
+        SDFLibrary sdf = sessionManager().getSdfLibrary();
         int keySizeBytes = publicKey.getModulus().bitLength() / 8;
         byte[] output = new byte[keySizeBytes];
         IntByReference outputLen = new IntByReference(output.length);
@@ -148,7 +162,7 @@ public class RSACipherSpi extends CipherSpi {
         if (internalKeyIndex != 0) {
             // Decrypt with internal private key (on-device)
             if (internalPassword != null && internalPassword.length > 0) {
-                rv = sessionManager.getPrivateKeyAccessRight(session, internalKeyIndex, internalPassword);
+                rv = sessionManager().getPrivateKeyAccessRight(session, internalKeyIndex, internalPassword);
                 session.checkResult(rv); if (rv != 0) throw new SDFException("SDF_GetPrivateKeyAccessRight", rv);
             }
             try {

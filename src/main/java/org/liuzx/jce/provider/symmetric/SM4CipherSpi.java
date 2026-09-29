@@ -33,7 +33,7 @@ public class SM4CipherSpi extends CipherSpi {
     private static final int SGD_SM4_OFB = 0x00000408;
     private static final int SM4_BLOCK_SIZE = 16;
 
-    private final SDFSessionManager sessionManager;
+    private volatile SDFSessionManager sessionManager;
     private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 
     private int opmode;
@@ -46,7 +46,24 @@ public class SM4CipherSpi extends CipherSpi {
     private SDFSM4InternalKey internalKeyInfo;
 
     public SM4CipherSpi() {
-        this.sessionManager = SDFSessionManager.getInstance();
+    }
+
+    /**
+     * 惰性获取会话管理器：仅在真正需要设备时加载本地库，使 engineInit 的参数校验
+     * 可在无真实设备/库的环境下测试。
+     */
+    private SDFSessionManager sessionManager() {
+        SDFSessionManager manager = sessionManager;
+        if (manager == null) {
+            synchronized (this) {
+                manager = sessionManager;
+                if (manager == null) {
+                    manager = SDFSessionManager.getInstance();
+                    sessionManager = manager;
+                }
+            }
+        }
+        return manager;
     }
 
     /**
@@ -158,7 +175,7 @@ public class SM4CipherSpi extends CipherSpi {
         byte[] data = buffer.toByteArray();
         buffer.reset();
 
-        try (SDFSession session = sessionManager.borrowSession()) {
+        try (SDFSession session = sessionManager().borrowSession()) {
             Pointer hKeyHandle = importKeyHandle(session);
             try {
                 boolean noPad = "NoPadding".equals(padding);

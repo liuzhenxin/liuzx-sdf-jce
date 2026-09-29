@@ -30,7 +30,7 @@ public class SM2CipherSpi extends CipherSpi {
     private static final int SGD_SM2_3 = 0x00020800; // SM2 encryption algorithm ID
     private static final int MAX_PLAIN_LENGTH = 1024; // ECCCipher.C 缓冲区上限
 
-    private final SDFSessionManager sessionManager;
+    private volatile SDFSessionManager sessionManager;
     private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
     private int opmode;
 
@@ -40,7 +40,21 @@ public class SM2CipherSpi extends CipherSpi {
     private char[] internalPassword;
 
     public SM2CipherSpi() {
-        this.sessionManager = SDFSessionManager.getInstance();
+    }
+
+    /** 惰性获取会话管理器（首次需要设备时才加载本地库）。 */
+    private SDFSessionManager sessionManager() {
+        SDFSessionManager manager = sessionManager;
+        if (manager == null) {
+            synchronized (this) {
+                manager = sessionManager;
+                if (manager == null) {
+                    manager = SDFSessionManager.getInstance();
+                    sessionManager = manager;
+                }
+            }
+        }
+        return manager;
     }
 
     @Override
@@ -88,7 +102,7 @@ public class SM2CipherSpi extends CipherSpi {
         byte[] data = buffer.toByteArray();
         buffer.reset();
 
-        try (SDFSession session = sessionManager.borrowSession()) {
+        try (SDFSession session = sessionManager().borrowSession()) {
             if (opmode == Cipher.ENCRYPT_MODE) {
                 return doEncrypt(session, data);
             } else {
@@ -117,7 +131,7 @@ public class SM2CipherSpi extends CipherSpi {
         if (internalKeyIndex != 0) {
             // Internal key encryption using SDF_InternalEncrypt_ECC
             if (internalPassword != null && internalPassword.length > 0) {
-                rv = sessionManager.getPrivateKeyAccessRight(session, internalKeyIndex, internalPassword);
+                rv = sessionManager().getPrivateKeyAccessRight(session, internalKeyIndex, internalPassword);
                 session.checkResult(rv); if (rv != 0) throw new SDFException("SDF_GetPrivateKeyAccessRight", rv);
             }
             try {
@@ -150,7 +164,7 @@ public class SM2CipherSpi extends CipherSpi {
         if (sm2PrivateKey.isInternalKey()) {
             char[] password = sm2PrivateKey.getPassword();
             if (password != null && password.length > 0) {
-                rv = sessionManager.getPrivateKeyAccessRight(session, sm2PrivateKey.getKeyIndex(), password);
+                rv = sessionManager().getPrivateKeyAccessRight(session, sm2PrivateKey.getKeyIndex(), password);
                 session.checkResult(rv); if (rv != 0) {
                     throw new SDFException("SDF_GetPrivateKeyAccessRight", rv);
                 }

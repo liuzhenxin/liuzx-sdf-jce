@@ -17,10 +17,24 @@ public class SM4KeyGenerator extends KeyGeneratorSpi {
     private static final int SM4_KEY_SIZE_BITS = 128;
     private static final int SM4_KEY_SIZE_BYTES = 16;
 
-    private final SDFSessionManager sessionManager;
+    private volatile SDFSessionManager sessionManager;
 
     public SM4KeyGenerator() {
-        this.sessionManager = SDFSessionManager.getInstance();
+    }
+
+    /** 惰性获取会话管理器（首次需要设备时才加载本地库）。 */
+    private SDFSessionManager sessionManager() {
+        SDFSessionManager manager = sessionManager;
+        if (manager == null) {
+            synchronized (this) {
+                manager = sessionManager;
+                if (manager == null) {
+                    manager = SDFSessionManager.getInstance();
+                    sessionManager = manager;
+                }
+            }
+        }
+        return manager;
     }
 
     @Override
@@ -41,7 +55,7 @@ public class SM4KeyGenerator extends KeyGeneratorSpi {
 
     @Override
     protected SecretKey engineGenerateKey() {
-        try (SDFSession session = sessionManager.borrowSession()) {
+        try (SDFSession session = sessionManager().borrowSession()) {
             SDFLibrary sdf = SDFLibrary.getInstance();
             
             byte[] randomKey = new byte[SM4_KEY_SIZE_BYTES];
