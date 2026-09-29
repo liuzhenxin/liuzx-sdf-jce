@@ -27,37 +27,27 @@ final class SDFLibraryLoader {
         try {
             return loader.load(path);
         } catch (Throwable firstError) {
-            System.err.println("[SDFLibrary] Failed to load native library with path: " + path);
-            System.err.println("[SDFLibrary] Error: " + firstError);
-            if (firstError.getCause() != null) {
-                System.err.println("[SDFLibrary] Caused by: " + firstError.getCause());
-            }
+            System.err.println("[SDFLibrary] Native library load failed");
             if (!config.isLibraryFallbackEnabled()) {
-                String reason = "short-name fallback is disabled; set '"
-                        + SDFConfig.LIBRARY_FALLBACK_ENABLED_PROPERTY + "=true' to enable it";
                 throw new RuntimeException(
-                        "Failed to load SDF native library. Path='" + path + "' and " + reason
-                                + ". java.library.path='" + System.getProperty("java.library.path")
-                                + "', jna.library.path='" + System.getProperty("jna.library.path")
-                                + "'. Error: " + firstError,
-                        firstError);
+                        "Failed to load SDF native library; short-name fallback is disabled",
+                        sanitizedCause(firstError));
             }
             try {
-                System.err.println("[SDFLibrary] Trying fallback: Native.load(\"" + FALLBACK_LIBRARY_NAME
-                        + "\", ...)");
                 SDFLibrary library = loader.load(FALLBACK_LIBRARY_NAME);
-                System.err.println("[SDFLibrary] Fallback succeeded via short name");
+                System.err.println("[SDFLibrary] Short-name fallback succeeded");
                 return library;
             } catch (Throwable fallbackError) {
-                System.err.println("[SDFLibrary] Fallback also failed: " + fallbackError);
+                System.err.println("[SDFLibrary] Short-name fallback failed");
                 throw new RuntimeException(
-                        "Failed to load SDF native library. Path='" + path
-                                + "', java.library.path='" + System.getProperty("java.library.path")
-                                + "', jna.library.path='" + System.getProperty("jna.library.path")
-                                + "'. First error: " + firstError
-                                + ". Fallback error: " + fallbackError,
-                        firstError);
+                        "Failed to load SDF native library and short-name fallback",
+                        sanitizedCause(firstError));
             }
         }
+    }
+
+    private static RuntimeException sanitizedCause(Throwable failure) {
+        String type = failure == null ? "unknown" : failure.getClass().getSimpleName();
+        return new RuntimeException("native loader failure: " + type);
     }
 }

@@ -16,6 +16,16 @@
         }
       }
     },
+    "Hygon": {
+      "platforms": {
+        "linux": {
+          "x86_64": {
+            "path": "/usr/local/lib/libhysdf.so",
+            "rsaKeyLayout": "packed"
+          }
+        }
+      }
+    },
     "Shudun": {
       "platforms": {
         "linux": {
