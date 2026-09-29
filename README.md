@@ -29,7 +29,17 @@
 
 ## 📋 版本说明
 
-**当前版本: 1.1.4**（2026-09-17）
+**当前版本: 1.1.5**（2026-09-25）
+
+### 1.1.5 (2026-09-25)
+
+- **消费方 façade**：新增稳定公开包 `org.liuzx.jce.api`（`SdfDevices` / `SdfDevice` / `SdfDeviceInfo` / `SdfCapabilities` / `SdfErrorCategory` / `SdfException`），消费方无需接触 JNA 类型即可 `exportSignPublicKey` / `signSm2` / `signSm2Digest` / `signRsa`；已发布到 Maven Central，`liuzx-svs` 契约测试由 BLOCKED 转为通过。
+- **签名凭据安全**：JCE 签名口令从 `pom.xml` 移出，改由 `~/.m2/settings.xml` 的 `jce-signing` profile 注入；缺凭据时构建给出可诊断错误；密钥库口令已轮换为强口令（见 `doc/SIGNING-KEY-ROTATION.md`）。
+- **可复现构建**：依赖 JAR 签名改为对 `target/lib/*.jar` 通用签名（升级依赖不再破坏 JCE 认证）；新增 `scripts/verify-signed-libs.sh`、`scripts/verify-release-artifacts.sh`、`scripts/clean-build-check.sh`。
+- **测试基线**：`mvn test` 默认运行硬件无关单测；真机测试以 `@Tag("hardware")` 分组，用 `-Phardware-tests` 开启；新增 SPI 负路径测试。
+- **CI**：新增 GitHub Actions（`.github/workflows/ci.yml`），在 push/PR 上编译并运行硬件无关单测。
+- **PIN 不进入 argv**：冒烟测试 PIN 改为经 `LIUZX_SMOKE_PIN` 环境变量传递；压力测试移除位置参数口令。
+- **冒烟打包默认脱敏**：`pack-smoke.sh` 默认只生成占位配置模板，`PACK_INCLUDE_CONF=1` 才包含真实设备配置。
 
 ### 1.1.4 (2026-09-17)
 
@@ -99,7 +109,7 @@ mvn clean package
 该命令会完成以下操作：
 1. 编译所有Java源代码。
 2. 将所有依赖项（如 JNA, Gson）复制到 `target/lib` 目录。
-3. 将本项目打包成 `target/liuzx-sdf-jce-1.1.3.jar`。
+3. 将本项目打包成 `target/liuzx-sdf-jce-<version>.jar`。
 4. **（重要）** 使用 `keystore.jks` 对主JAR包进行签名，以满足JCE Provider的安全要求。
 
 ### 2. 运行演示程序
@@ -274,18 +284,18 @@ CI 结果；真机验证仍由人工在连接设备的环境用 `-Phardware-test
 # 使用 liuzx-nas 工程当前携带的数盾 SDF 动态库
 # （主 JAR 不含 Class-Path，依赖放在 target/lib 下，需用 -cp 指定）
 java -Dliuzx.sdf.vendor=Shudun \
-  -cp target/liuzx-sdf-jce-1.1.3.jar:target/lib/* \
+  -cp target/liuzx-sdf-jce-<version>.jar:target/lib/* \
   org.liuzx.jce.demo.Main
 
 # 直接指定某个动态库路径，优先级高于 vendor 配置
 java -Dliuzx.sdf.library.path=/usr/lib64/libsdhsmcrypto.so \
-  -cp target/liuzx-sdf-jce-1.1.3.jar:target/lib/* \
+  -cp target/liuzx-sdf-jce-<version>.jar:target/lib/* \
   org.liuzx.jce.demo.Main
 
 # 使用外部厂商 profile
 java -Dliuzx.sdf.profile.path=/etc/liuzx/sdf-profile.json \
   -Dliuzx.sdf.vendor=Shudun \
-  -cp target/liuzx-sdf-jce-1.1.3.jar:target/lib/* \
+  -cp target/liuzx-sdf-jce-<version>.jar:target/lib/* \
   org.liuzx.jce.demo.Main
 ```
 
@@ -339,7 +349,7 @@ log.file=liuzx-jce.log
 <dependency>
     <groupId>org.liuzx</groupId>
     <artifactId>liuzx-sdf-jce</artifactId>
-    <version>1.1.3</version>
+    <version>1.1.5</version>
 </dependency>
 ```
 
