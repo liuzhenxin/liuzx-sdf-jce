@@ -113,10 +113,10 @@
 | SEC-04 | Phase 2 | Complete |
 | BUILD-04 | Phase 3 | Complete |
 | BUILD-02 | Phase 3 | Complete |
-| BUILD-01 | Phase 4 | Pending |
-| BUILD-03 | Phase 4 | Pending |
-| TEST-01 | Phase 4 | Pending |
-| TEST-02 | Phase 4 | Pending |
+| BUILD-01 | Phase 4 | Complete |
+| BUILD-03 | Phase 4 | Complete |
+| TEST-01 | Phase 4 | Complete |
+| TEST-02 | Phase 4 | Complete |
 | DOCS-01 | Phase 5 | Pending |
 | DOCS-02 | Phase 5 | Pending |
 | DOCS-03 | Phase 5 | Pending |
