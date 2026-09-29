@@ -18,8 +18,10 @@ import java.security.interfaces.RSAPublicKey;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 
 @DisplayName("Comprehensive Test for RSA Features (Internal/External Keys)")
+@Tag("hardware")
 public class RSAFullFeatureTest {
 
     // !!! 重要 !!!

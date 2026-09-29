@@ -28,8 +28,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+@Tag("hardware")
 public class SM2InternalKeyTest {
 
     // 设备 PIN 通过 -Dliuzx.test.keyPassword 传入，避免硬编码提交；默认保留原测试值

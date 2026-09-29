@@ -8,7 +8,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.*;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 
+@Tag("hardware")
 public class SM2SignatureTest {
 
     @BeforeAll

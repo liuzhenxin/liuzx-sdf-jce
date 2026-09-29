@@ -11,7 +11,9 @@ import java.security.KeyPairGenerator;
 import java.security.Security;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import org.junit.jupiter.api.Tag;
 
+@Tag("hardware")
 public class SM2CipherTest {
 
     @BeforeAll

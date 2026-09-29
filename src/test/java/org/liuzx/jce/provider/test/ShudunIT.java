@@ -14,11 +14,13 @@ import java.security.Security;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 
 /**
  * 需要真实数盾密码机和外置原生库的验收测试。
  */
 @EnabledIfSystemProperty(named = "shudun.it.enabled", matches = "true")
+@Tag("hardware")
 class ShudunIT {
 
 	@BeforeAll

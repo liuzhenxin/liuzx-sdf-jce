@@ -17,8 +17,10 @@ import java.security.interfaces.RSAPublicKey;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 
 @DisplayName("Test for RSA Internal Key Signing and Verification")
+@Tag("hardware")
 public class RSAInternalKeyUsageTest {
 
     // !!! 重要 !!!
