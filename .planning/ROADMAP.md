@@ -79,7 +79,12 @@ Plans:
   2. 硬件相关测试通过 profile/标签显式选择，默认构建不会因缺少硬件而失败
   3. SPI 负路径测试存在并能在无硬件条件下验证参数校验分支
   4. CI 流水线在提交/PR 上执行编译与硬件无关单元测试
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+- [ ] 04-01: 默认运行单测 + `@Tag("hardware")` 分组 + `hardware-tests` profile
+- [ ] 04-02: GitHub Actions CI（编译 + 单测，无需签名凭据）
+- [ ] 04-03: Cipher SPI 惰性会话 + 负路径测试
 
 ### Phase 5: 文档与指导一致性
 **Goal**: 人（和 AI agent）阅读的文档与代码现状一致，不再引导出错误做法
