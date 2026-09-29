@@ -82,7 +82,7 @@ Plans:
 **Plans**: 3 plans
 
 Plans:
-- [ ] 04-01: 默认运行单测 + `@Tag("hardware")` 分组 + `hardware-tests` profile
+- [x] 04-01: 默认运行单测 + `@Tag("hardware")` 分组 + `hardware-tests` profile
 - [ ] 04-02: GitHub Actions CI（编译 + 单测，无需签名凭据）
 - [ ] 04-03: Cipher SPI 惰性会话 + 负路径测试
 
@@ -128,7 +128,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 1. 消费方 API Façade | 4/4 | Complete   | 2026-09-24 |
 | 2. 凭据与密钥安全 | 4/4 | Complete   | 2026-09-25 |
 | 3. 可复现构建与依赖签名 | 2/2 | Complete   | 2026-09-25 |
-| 4. 测试基线与 CI 门禁 | 0/0 | Not started | - |
+| 4. 测试基线与 CI 门禁 | 1/3 | In Progress|  |
 | 5. 文档与指导一致性 | 0/0 | Not started | - |
 | 6. 配置与会话层重构 | 0/0 | Not started | - |
 | 7. 兼容性收敛与代码风格 | 0/0 | Not started | - |

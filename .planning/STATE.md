@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: verifying
+status: executing
 stopped_at: Phase 1 执行完成；API-06..12 真机验收通过，SVS 契约 7/7；待 Central 发布 1.1.5
-last_updated: "2026-09-25T06:45:38.098Z"
-last_activity: 2026-09-25
+last_updated: "2026-09-29T12:47:48.101Z"
+last_activity: 2026-09-29
 progress:
   total_phases: 7
   completed_phases: 3
-  total_plans: 10
-  completed_plans: 10
+  total_plans: 13
+  completed_plans: 11
   percent: 43
 ---
 
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-23)
 
 **Core value:** 硬件密码运算必须正确且私钥永不离开设备，同时该 Provider 必须能被安全、可复现地构建与发布
-**Current focus:** Phase 02 — credential-security
+**Current focus:** Phase 04 — ci
 
 ## Current Position
 
-Phase: 02 (credential-security) — EXECUTING
-Plan: 4 of 4
-Status: Phase complete — ready for verification
-Last activity: 2026-09-25
+Phase: 04 (ci) — EXECUTING
+Plan: 2 of 3
+Status: Ready to execute
+Last activity: 2026-09-29
 
-Progress: [██████████] 100%
+Progress: [█████████░] 85%
 
 ## Performance Metrics
 
@@ -62,6 +62,7 @@ Progress: [██████████] 100%
 | Phase 02 P04 | 20min | 3 tasks | 2 files |
 | Phase 03 P01 | 25min | 3 tasks | 4 files |
 | Phase 03 P02 | 30min | 3 tasks | 3 files |
+| Phase 04 P01 | 25min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
