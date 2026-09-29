@@ -201,6 +201,25 @@ PACK_VENDOR=Shudun PACK_ARCH=aarch64 PACK_INCLUDE_CONF=1 scripts/pack-smoke.sh
 > 内部密钥压力测试的 PIN 同样不再作为命令行参数：使用交互输入或
 > `LIUZX_STRESS_PIN=... ./run.sh stress <线程数> <时长> <密钥索引>`。
 
+### 5. 测试与硬件分组
+
+测试分为两组，用 JUnit 5 `@Tag` 区分：
+
+- **硬件无关单元测试**（配置解析、库选择、错误分类、API 自动化、签名/发布门禁等）：
+  默认执行。
+- **真机测试**（`@Tag("hardware")`，需要真实 SDF 设备/库）：默认**排除**。
+
+```bash
+# 默认：只跑硬件无关单测（CI 同款）
+mvn test
+
+# 真机测试（需连接设备/厂商库）
+mvn test -Phardware-tests
+mvn test -Pshudun-it          # 仅 ShudunIT
+```
+
+> 新增任何需要真实设备的测试类，必须加 `@Tag("hardware")`，否则会破坏默认构建。
+
 ---
 
 ## ⚙️ 配置
