@@ -73,6 +73,18 @@ public interface SdfDevice extends AutoCloseable {
      */
     byte[] signRsa(int keyIndex, byte[] message, char[] pinOrNull);
 
+    /** SHA-256 digest signing without rehashing; the private operation remains inside SDF. */
+    default boolean rsaDigestSigningSupported() { return false; }
+
+    default byte[] signRsaDigest(int keyIndex, byte[] digest, char[] pinOrNull) {
+        throw new SdfException(SdfErrorCategory.ALGORITHM_UNSUPPORTED, "signRsaDigest", 0, null);
+    }
+
+    /** Algorithm-specific public-key export avoids collisions between RSA and ECC indices. */
+    default byte[] exportSignPublicKey(int keyIndex, String algorithm) {
+        throw new SdfException(SdfErrorCategory.ALGORITHM_UNSUPPORTED, "exportSignPublicKey", 0, null);
+    }
+
     /**
      * 关闭门面。幂等；关闭后调用任何方法抛 {@link IllegalStateException}。
      */

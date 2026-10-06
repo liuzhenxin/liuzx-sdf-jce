@@ -79,15 +79,21 @@ final class SdfDeviceImpl implements SdfDevice {
     public SdfCapabilities capabilities() {
         ensureOpen();
         Set<AlgorithmFamily> families = new LinkedHashSet<AlgorithmFamily>();
-        families.add(AlgorithmFamily.SM2);
-        families.add(AlgorithmFamily.SM3);
-        families.add(AlgorithmFamily.RSA);
+        try (SDFSession session = sessionManager.borrowSession()) {
+            org.liuzx.jce.jna.structure.DEVICEINFO.ByReference info = new org.liuzx.jce.jna.structure.DEVICEINFO.ByReference();
+            int result = sessionManager.getSdfLibrary().SDF_GetDeviceInfo(session.getSessionHandle(), info);
+            session.checkResult(result);
+            if (result != 0) { throw new SdfException(SdfErrorMapper.map(result), "capabilities", result, null); }
+            if ((info.AsymAlgAbility[0] & 0x00020100) == 0x00020100) { families.add(AlgorithmFamily.SM2); }
+            if ((info.AsymAlgAbility[0] & 0x00010000) != 0) { families.add(AlgorithmFamily.RSA); }
+            if ((info.HashAlgAbility & 1) != 0) { families.add(AlgorithmFamily.SM3); }
+        }
         SDFSessionManager manager = sessionManager != null
                 ? sessionManager
                 : SDFSessionManager.getInstance();
         return new SdfCapabilities(
                 families,
-                true,
+                families.contains(AlgorithmFamily.SM2),
                 SM2SignatureSpi.DEFAULT_USER_ID_STRING,
                 manager.getPoolSize(),
                 manager.getAvailableSessionCount(),
@@ -204,6 +210,62 @@ final class SdfDeviceImpl implements SdfDevice {
         } catch (Exception e) {
             throw mapFailure("signRsa", e);
         }
+    }
+
+    @Override
+    public byte[] exportSignPublicKey(int keyIndex, String algorithm) {
+        ensureOpen();
+        try {
+            if ("RSA".equals(algorithm)) { return exportRsaSignPublicKey(keyIndex).getEncoded(); }
+            if ("SM2".equals(algorithm)) {
+                KeyPairGenerator generator = KeyPairGenerator.getInstance("SM2", PROVIDER_NAME);
+                generator.initialize(new SM2InternalKeyGenParameterSpec(keyIndex, SM2InternalKeyGenParameterSpec.KeyType.SIGN));
+                return generator.generateKeyPair().getPublic().getEncoded();
+            }
+            throw new SdfException(SdfErrorCategory.ALGORITHM_UNSUPPORTED, "exportSignPublicKey", 0, null);
+        } catch (SdfException failure) { throw failure; }
+        catch (Exception failure) { throw mapFailure("exportSignPublicKey", failure); }
+    }
+
+    @Override
+    public boolean rsaDigestSigningSupported() { return capabilities().families().contains(AlgorithmFamily.RSA); }
+
+    @Override
+    public byte[] signRsaDigest(int keyIndex, byte[] digest, char[] pinOrNull) {
+        ensureOpen();
+        validateDigestLength(digest);
+        try {
+            RSAPublicKey publicKey = exportRsaSignPublicKey(keyIndex);
+            int length = (publicKey.getModulus().bitLength() + 7) / 8;
+            byte[] encoded = rsaDigestBlock(digest, length);
+            try (SDFSession session = sessionManager.borrowSession()) {
+                byte[] output = new byte[length];
+                com.sun.jna.ptr.IntByReference size = new com.sun.jna.ptr.IntByReference(length);
+                int result = withPrivateKeyAccess(session, keyIndex, pinOrNull, () -> {
+                    int code = sessionManager.getSdfLibrary().SDF_InternalPrivateKeyOperation_RSA(
+                        session.getSessionHandle(), keyIndex, encoded, encoded.length, output, size);
+                    session.checkResult(code);
+                    return code;
+                });
+                if (result != 0 || size.getValue() != length) {
+                    throw new SdfException(SdfErrorMapper.map(result), "signRsaDigest", result, null);
+                }
+                return output;
+            }
+        } catch (SdfException failure) { throw failure; }
+        catch (Exception failure) { throw mapFailure("signRsaDigest", failure); }
+    }
+
+    static byte[] rsaDigestBlock(byte[] digest, int length) {
+        validateDigestLength(digest);
+        byte[] prefix = new byte[] {0x30,0x31,0x30,0x0d,0x06,0x09,0x60,(byte)0x86,0x48,0x01,0x65,0x03,0x04,0x02,0x01,0x05,0x00,0x04,0x20};
+        if (length < prefix.length + digest.length + 11) { throw new IllegalArgumentException("RSA modulus is too short"); }
+        byte[] block = new byte[length]; block[1] = 1;
+        int separator = length - prefix.length - digest.length - 1;
+        java.util.Arrays.fill(block, 2, separator, (byte)0xff);
+        System.arraycopy(prefix, 0, block, separator + 1, prefix.length);
+        System.arraycopy(digest, 0, block, length - digest.length, digest.length);
+        return block;
     }
 
     /**
