@@ -233,7 +233,7 @@ final class SdfDeviceImpl implements SdfDevice {
     @Override
     public byte[] signRsaDigest(int keyIndex, byte[] digest, char[] pinOrNull) {
         ensureOpen();
-        validateDigestLength(digest);
+        validateDigestLength(digest, "signRsaDigest");
         try {
             RSAPublicKey publicKey = exportRsaSignPublicKey(keyIndex);
             int length = (publicKey.getModulus().bitLength() + 7) / 8;
@@ -257,7 +257,7 @@ final class SdfDeviceImpl implements SdfDevice {
     }
 
     static byte[] rsaDigestBlock(byte[] digest, int length) {
-        validateDigestLength(digest);
+        validateDigestLength(digest, "signRsaDigest");
         byte[] prefix = new byte[] {0x30,0x31,0x30,0x0d,0x06,0x09,0x60,(byte)0x86,0x48,0x01,0x65,0x03,0x04,0x02,0x01,0x05,0x00,0x04,0x20};
         if (length < prefix.length + digest.length + 11) { throw new IllegalArgumentException("RSA modulus is too short"); }
         byte[] block = new byte[length]; block[1] = 1;
@@ -273,8 +273,12 @@ final class SdfDeviceImpl implements SdfDevice {
      * 包私有静态方法，便于在无硬件环境下测试。
      */
     static void validateDigestLength(byte[] digest) {
+        validateDigestLength(digest, "signSm2Digest");
+    }
+
+    private static void validateDigestLength(byte[] digest, String operation) {
         if (digest == null || digest.length != 32) {
-            throw new SdfException(SdfErrorCategory.OPERATION_FAILED, "signSm2Digest", 0, null);
+            throw new SdfException(SdfErrorCategory.OPERATION_FAILED, operation, 0, null);
         }
     }
 
