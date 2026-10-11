@@ -75,6 +75,15 @@ final class SdfDeviceImpl implements SdfDevice {
         }
     }
 
+    // DEVICEINFO reports algorithm families, not a concrete signing operation ID.
+    static Set<AlgorithmFamily> decodeFamilies(int asymmetric, int hash) {
+        Set<AlgorithmFamily> result = new LinkedHashSet<AlgorithmFamily>();
+        if ((asymmetric & 0x00020000) != 0) { result.add(AlgorithmFamily.SM2); }
+        if ((asymmetric & 0x00010000) != 0) { result.add(AlgorithmFamily.RSA); }
+        if ((hash & 1) != 0) { result.add(AlgorithmFamily.SM3); }
+        return result;
+    }
+
     @Override
     public SdfCapabilities capabilities() {
         ensureOpen();
@@ -84,9 +93,7 @@ final class SdfDeviceImpl implements SdfDevice {
             int result = sessionManager.getSdfLibrary().SDF_GetDeviceInfo(session.getSessionHandle(), info);
             session.checkResult(result);
             if (result != 0) { throw new SdfException(SdfErrorMapper.map(result), "capabilities", result, null); }
-            if ((info.AsymAlgAbility[0] & 0x00020100) == 0x00020100) { families.add(AlgorithmFamily.SM2); }
-            if ((info.AsymAlgAbility[0] & 0x00010000) != 0) { families.add(AlgorithmFamily.RSA); }
-            if ((info.HashAlgAbility & 1) != 0) { families.add(AlgorithmFamily.SM3); }
+            families.addAll(decodeFamilies(info.AsymAlgAbility[0], info.HashAlgAbility));
         }
         SDFSessionManager manager = sessionManager != null
                 ? sessionManager

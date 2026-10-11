@@ -17,6 +17,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SdfCapabilitiesTest {
 
     @Test
+    void recognizesFamilyBitmapWithoutRequiringSigningOperationBits() {
+        assertEquals(new HashSet<AlgorithmFamily>(java.util.Arrays.asList(
+                AlgorithmFamily.SM2, AlgorithmFamily.RSA, AlgorithmFamily.SM3)),
+                SdfDeviceImpl.decodeFamilies(0x00070000, 1));
+        assertTrue(SdfDeviceImpl.decodeFamilies(0x00020100, 0).contains(AlgorithmFamily.SM2));
+        assertFalse(SdfDeviceImpl.decodeFamilies(0x00010000, 0).contains(AlgorithmFamily.SM2));
+        assertTrue(SdfDeviceImpl.decodeFamilies(0x00000100, 0).isEmpty());
+        assertTrue(SdfDeviceImpl.decodeFamilies(0, 0).isEmpty());
+    }
+
+    @Test
     void sm2DefaultUserIdHasSingleSource() {
         assertEquals("1234567812345678", SM2SignatureSpi.DEFAULT_USER_ID_STRING);
         assertFalse(SM2SignatureSpi.DEFAULT_USER_ID_STRING.isEmpty());
