@@ -90,8 +90,7 @@ final class SdfDeviceImpl implements SdfDevice {
         Set<AlgorithmFamily> families = new LinkedHashSet<AlgorithmFamily>();
         try (SDFSession session = sessionManager.borrowSession()) {
             org.liuzx.jce.jna.structure.DEVICEINFO.ByReference info = new org.liuzx.jce.jna.structure.DEVICEINFO.ByReference();
-            int result = sessionManager.getSdfLibrary().SDF_GetDeviceInfo(session.getSessionHandle(), info);
-            session.checkResult(result);
+            int result = session.readDeviceInfo(info);
             if (result != 0) { throw new SdfException(SdfErrorMapper.map(result), "capabilities", result, null); }
             families.addAll(decodeFamilies(info.AsymAlgAbility[0], info.HashAlgAbility));
         }

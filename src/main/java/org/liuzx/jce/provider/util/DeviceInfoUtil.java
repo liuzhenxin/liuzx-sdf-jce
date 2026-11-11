@@ -1,6 +1,5 @@
 package org.liuzx.jce.provider.util;
 
-import org.liuzx.jce.jna.SDFLibrary;
 import org.liuzx.jce.jna.structure.DEVICEINFO;
 import org.liuzx.jce.provider.exception.SDFException;
 import org.liuzx.jce.provider.session.SDFSession;
@@ -21,8 +20,10 @@ public final class DeviceInfoUtil {
         SDFSessionManager mgr = SDFSessionManager.getInstance();
         try (SDFSession session = mgr.borrowSession()) {
             DEVICEINFO.ByReference info = new DEVICEINFO.ByReference();
-            int rv = SDFLibrary.getInstance().SDF_GetDeviceInfo(session.getSessionHandle(), info);
-            session.checkResult(rv); if (rv != 0) throw new SDFException("SDF_GetDeviceInfo", rv);
+            int rv = session.readDeviceInfo(info);
+            if (rv != 0) {
+                throw new SDFException("SDF_GetDeviceInfo", rv);
+            }
             return new DeviceInfo(info);
         }
     }

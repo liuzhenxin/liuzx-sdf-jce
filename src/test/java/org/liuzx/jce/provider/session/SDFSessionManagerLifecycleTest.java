@@ -4,7 +4,11 @@ import com.sun.jna.Pointer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.liuzx.jce.jna.SDFLibrary;
+import org.liuzx.jce.jna.structure.DEVICEINFO;
 import org.liuzx.jce.provider.SDFConfig;
+import org.liuzx.jce.provider.exception.SDFErrorConstants;
+import org.liuzx.jce.provider.exception.SDFException;
+import org.liuzx.jce.provider.util.DeviceInfoUtil;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +19,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -52,6 +57,27 @@ public class SDFSessionManagerLifecycleTest {
         assertEquals(0, manager.getAvailableSessionCount());
 
         manager.shutdown();
+    }
+
+    @Test
+    public void successfulOpenWithoutSessionHandleLeavesPoolEmpty() throws Exception {
+        System.setProperty(SDFSessionManager.POOL_SIZE_PROPERTY, "1");
+        RestartingDevice device = new RestartingDevice();
+        device.omitSessionHandle = true;
+        SDFSessionManager manager = newManager(device.library());
+        try {
+            assertThrows(IllegalStateException.class, manager::borrowSession);
+            assertEquals(0, manager.getAvailableSessionCount());
+
+            device.omitSessionHandle = false;
+            try (SDFSession session = manager.borrowSession()) {
+                assertFalse(session.isDestroyed());
+            }
+            assertEquals(1, manager.getAvailableSessionCount());
+        }
+        finally {
+            manager.shutdown();
+        }
     }
 
     @Test
@@ -125,6 +151,120 @@ public class SDFSessionManagerLifecycleTest {
         session.destroy();
         manager.shutdown();
         Files.deleteIfExists(config);
+    }
+
+    @Test
+    public void shudunDeviceProbeRecoversAfterRestartInTheSameProcess() throws Exception {
+        System.setProperty(SDFSessionManager.POOL_SIZE_PROPERTY, "3");
+        String previousVendor = System.setProperty(SDFConfig.VENDOR_PROPERTY, "Shudun");
+        RestartingDevice device = new RestartingDevice();
+        SDFSessionManager manager = newManager(device.library());
+        Field singleton = SDFSessionManager.class.getDeclaredField("INSTANCE");
+        singleton.setAccessible(true);
+        Object previousManager = singleton.get(null);
+        singleton.set(null, manager);
+        try {
+            DeviceInfoUtil.getDeviceInfo();
+            try (SDFSession inFlight = manager.borrowSession()) {
+                device.online.set(false);
+                device.generation.incrementAndGet();
+
+                assertThrows(SDFException.class, DeviceInfoUtil::getDeviceInfo);
+                assertEquals(2, device.closedSessions.get(), "丢弃探测会话及池中的旧会话");
+                assertEquals(0, device.closedDevices.get(), "等待借出的会话归还");
+                assertEquals(0, manager.getAvailableSessionCount());
+                assertFalse(inFlight.isDestroyed());
+            }
+            assertEquals(3, device.closedSessions.get());
+            assertEquals(1, device.closedDevices.get());
+            assertEquals(0, manager.getAvailableSessionCount(), "设备离线时保持空池");
+
+            device.online.set(true);
+            DeviceInfoUtil.getDeviceInfo();
+            assertEquals(3, manager.getAvailableSessionCount());
+            assertEquals(2, device.successfulDeviceOpens.get());
+            assertEquals(1, device.invalidProbes.get(), "旧句柄没有再次用于探测");
+        }
+        finally {
+            singleton.set(null, previousManager);
+            manager.shutdown();
+            if (previousVendor == null) {
+                System.clearProperty(SDFConfig.VENDOR_PROPERTY);
+            }
+            else {
+                System.setProperty(SDFConfig.VENDOR_PROPERTY, previousVendor);
+            }
+        }
+    }
+
+    @Test
+    public void ordinaryInputErrorKeepsTheSession() throws Exception {
+        System.setProperty(SDFSessionManager.POOL_SIZE_PROPERTY, "1");
+        RestartingDevice device = new RestartingDevice();
+        SDFSessionManager manager = newManager(device.library());
+        try {
+            Pointer handle;
+            try (SDFSession session = manager.borrowSession()) {
+                handle = session.getSessionHandle();
+                session.checkResult(SDFErrorConstants.SDR_INARGERR);
+            }
+            try (SDFSession session = manager.borrowSession()) {
+                assertEquals(handle, session.getSessionHandle());
+                assertEquals(0, session.readDeviceInfo(new DEVICEINFO.ByReference()));
+            }
+            assertEquals(0, device.closedSessions.get());
+            assertEquals(0, device.closedDevices.get());
+        }
+        finally {
+            manager.shutdown();
+        }
+    }
+
+    private static final class RestartingDevice {
+        private final AtomicBoolean online = new AtomicBoolean(true);
+        private final AtomicInteger generation = new AtomicInteger(1);
+        private final AtomicInteger sessionSequence = new AtomicInteger();
+        private final AtomicInteger successfulDeviceOpens = new AtomicInteger();
+        private final AtomicInteger closedDevices = new AtomicInteger();
+        private final AtomicInteger closedSessions = new AtomicInteger();
+        private final AtomicInteger invalidProbes = new AtomicInteger();
+        private boolean omitSessionHandle;
+
+        private SDFLibrary library() {
+            return (SDFLibrary) Proxy.newProxyInstance(SDFLibrary.class.getClassLoader(),
+                    new Class<?>[]{SDFLibrary.class}, (proxy, method, args) -> {
+                        switch (method.getName()) {
+                            case "SDF_OpenDevice":
+                                if (!online.get()) {
+                                    return SDFErrorConstants.SDR_COMMFAIL;
+                                }
+                                ((Pointer[]) args[0])[0] = new Pointer(generation.get());
+                                successfulDeviceOpens.incrementAndGet();
+                                return 0;
+                            case "SDF_OpenSession":
+                                long device = Pointer.nativeValue((Pointer) args[0]);
+                                if (!omitSessionHandle) {
+                                    ((Pointer[]) args[1])[0] = new Pointer(device * 100 + sessionSequence.incrementAndGet());
+                                }
+                                return 0;
+                            case "SDF_GetDeviceInfo":
+                                long session = Pointer.nativeValue((Pointer) args[0]);
+                                if (session / 100 != generation.get()) {
+                                    invalidProbes.incrementAndGet();
+                                    return SDFErrorConstants.SDR_INARGERR;
+                                }
+                                return 0;
+                            case "SDF_CloseSession":
+                                closedSessions.incrementAndGet();
+                                return 0;
+                            case "SDF_CloseDevice":
+                                closedDevices.incrementAndGet();
+                                return 0;
+                            default:
+                                throw new AssertionError(method.getName());
+                        }
+                    });
+        }
     }
 
     private static SDFSessionManager newManager(SDFLibrary library) throws Exception {

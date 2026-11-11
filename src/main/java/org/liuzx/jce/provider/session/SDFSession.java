@@ -1,6 +1,9 @@
 package org.liuzx.jce.provider.session;
 
 import com.sun.jna.Pointer;
+import org.liuzx.jce.jna.structure.DEVICEINFO;
+import org.liuzx.jce.provider.SDFConfig;
+import org.liuzx.jce.provider.exception.SDFErrorConstants;
 
 public class SDFSession implements AutoCloseable {
 
@@ -8,6 +11,7 @@ public class SDFSession implements AutoCloseable {
     private volatile Pointer hSessionHandle;
     private final SDFSessionManager manager;
     private volatile boolean broken;
+    private boolean deviceRecoveryRequired;
 
     SDFSession(Pointer hDeviceHandle, Pointer hSessionHandle, SDFSessionManager manager) {
         this.hDeviceHandle = hDeviceHandle;
@@ -31,6 +35,21 @@ public class SDFSession implements AutoCloseable {
         if (SDFSessionManager.isSessionLost(rv)) {
             this.broken = true;
         }
+    }
+
+    public int readDeviceInfo(DEVICEINFO.ByReference info) {
+        int result = manager.getSdfLibrary().SDF_GetDeviceInfo(hSessionHandle, info);
+        checkResult(result);
+        // 数盾在 GetDeviceInfo 中用 SDR_INARGERR 报告无效会话，例如设备重启后的旧句柄。
+        if (result == SDFErrorConstants.SDR_INARGERR
+                && "Shudun".equalsIgnoreCase(SDFConfig.getInstance().getDefaultVendor())) {
+            deviceRecoveryRequired = true;
+        }
+        return result;
+    }
+
+    boolean requiresDeviceRecovery() {
+        return deviceRecoveryRequired;
     }
 
     public Pointer getDeviceHandle() {

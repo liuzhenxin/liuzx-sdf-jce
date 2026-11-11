@@ -31,6 +31,10 @@
 
 **当前版本: 1.1.5**（2026-09-25）
 
+### 1.1.6（待发布）
+
+- **设备会话恢复**：重连前清理池中的旧会话，等借出的会话归还后再重建设备句柄。数盾设备重启后，`SDF_GetDeviceInfo` 返回的失效会话错误可触发同一 JVM 内恢复。
+
 ### 1.1.5 (2026-09-25)
 
 - **消费方 façade**：新增稳定公开包 `org.liuzx.jce.api`（`SdfDevices` / `SdfDevice` / `SdfDeviceInfo` / `SdfCapabilities` / `SdfErrorCategory` / `SdfException`），消费方无需接触 JNA 类型即可 `exportSignPublicKey` / `signSm2` / `signSm2Digest` / `signRsa`；已发布到 Maven Central，`liuzx-svs` 契约测试由 BLOCKED 转为通过。

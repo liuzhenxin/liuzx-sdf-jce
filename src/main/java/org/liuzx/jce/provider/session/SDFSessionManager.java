@@ -43,6 +43,8 @@ public class SDFSessionManager {
 
 	private volatile boolean shutdown;
 
+	private boolean recoveringDevice;
+
 	private final Object deviceLock = new Object();
 
 	/**
@@ -131,14 +133,21 @@ public class SDFSessionManager {
 				Pointer[] phSessionHandle = new Pointer[1];
 				int rv = sdfLibrary.SDF_OpenSession(device, phSessionHandle);
 				if (rv == 0) {
+					if (phSessionHandle[0] == null || Pointer.nativeValue(phSessionHandle[0]) == 0L) {
+						logger.error("SDF_OpenSession returned success but produced a null session handle");
+						return null;
+					}
 					return new SDFSession(device, phSessionHandle[0], this);
 				}
-				logger.warn("SDF_OpenSession failed: {}", rv);
+				logger.warn("SDF_OpenSession failed: raw return code={} (0x{})", rv,
+						String.format("%08X", rv));
 				if (!isSessionLost(rv)) {
 					return null;
 				}
-				// 设备连接可能已失效：关闭并重建全局句柄，随后重试一次
-				resetDevice();
+				startDeviceRecovery();
+				if (!finishDeviceRecovery()) {
+					return null;
+				}
 			}
 			return null;
 		}
@@ -169,6 +178,10 @@ public class SDFSessionManager {
 						configPath == null ? "<none>" : configPath, rv);
 				return null;
 			}
+			if (phDeviceHandle[0] == null || Pointer.nativeValue(phDeviceHandle[0]) == 0L) {
+				logger.error("SDF_OpenDevice returned success but produced a null device handle");
+				return null;
+			}
 			deviceHandle = phDeviceHandle[0];
 			return deviceHandle;
 		}
@@ -186,7 +199,7 @@ public class SDFSessionManager {
 						logger.warn("SDF_CloseDevice failed: {}", rv);
 					}
 				}
-				catch (RuntimeException closeError) {
+				catch (RuntimeException | LinkageError closeError) {
 					logger.warn("Failed to close SDF device", closeError);
 				}
 			}
@@ -204,37 +217,67 @@ public class SDFSessionManager {
 				|| rv == SDFErrorConstants.SDR_HSM_NOT_READY;
 	}
 
-	public SDFSession borrowSession() {
+	private void startDeviceRecovery() {
+		if (recoveringDevice) {
+			return;
+		}
+		recoveringDevice = true;
+		logger.warn("Discarding idle SDF sessions before reconnecting the device.");
+		SDFSession idle;
+		while ((idle = sessionPool.poll()) != null) {
+			discardSession(idle);
+		}
+	}
+
+	private boolean finishDeviceRecovery() {
+		if (recoveringDevice) {
+			// 借出的会话可能仍在调用 SDK，归还后才能关闭共享设备句柄。
+			if (!allSessions.isEmpty()) {
+				return false;
+			}
+			resetDevice();
+			recoveringDevice = false;
+		}
+		return true;
+	}
+
+	private void discardSession(SDFSession session) {
+		allSessions.remove(session);
+		try {
+			session.destroy();
+		}
+		catch (RuntimeException | LinkageError ex) {
+			logger.warn("Failed to close discarded SDF session", ex);
+		}
+	}
+
+	public synchronized SDFSession borrowSession() {
 		ensureInitialized();
 		logger.debug("Attempting to borrow a session from the pool...");
-		long deadline = System.currentTimeMillis() + borrowTimeoutMillis;
+		long started = System.nanoTime();
 		while (true) {
 			if (shutdown) {
 				throw new IllegalStateException("SDF session manager has been shut down");
 			}
-			try {
-				if (sessionPool.isEmpty()) {
-					replenishSession();
-				}
-				long remaining = deadline - System.currentTimeMillis();
-				if (remaining <= 0) {
-					throw new RuntimeException(
-							"Could not get SDF session from pool within " + borrowTimeoutMillis + "ms");
-				}
-				SDFSession session = sessionPool.poll(remaining, TimeUnit.MILLISECONDS);
-				if (session == null) {
-					throw new RuntimeException(
-							"Could not get SDF session from pool within " + borrowTimeoutMillis + "ms");
-				}
+			if (sessionPool.isEmpty()) {
+				replenishSession();
+			}
+			SDFSession session = sessionPool.poll();
+			if (session != null) {
 				if (session.isDestroyed() || session.isBroken()) {
-					// 已销毁/失效的会话不能复用，销毁并补一个新会话后重试
-					logger.warn("Discarding a destroyed/broken SDF session from the pool.");
-					session.destroy();
-					replenishSession();
+					discardSession(session);
 					continue;
 				}
 				logger.debug("Session borrowed successfully. Pool size now: {}", sessionPool.size());
 				return session;
+			}
+			long remaining = TimeUnit.MILLISECONDS.toNanos(borrowTimeoutMillis) - (System.nanoTime() - started);
+			if (remaining <= 0) {
+				throw new IllegalStateException(
+						"Could not get SDF session from pool within " + borrowTimeoutMillis + "ms");
+			}
+			try {
+				TimeUnit.NANOSECONDS.timedWait(this, remaining);
 			}
 			catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
@@ -243,31 +286,39 @@ public class SDFSessionManager {
 		}
 	}
 
-	void returnSession(SDFSession session) {
-		if (session == null) {
+	synchronized void returnSession(SDFSession session) {
+		if (!allSessions.contains(session) || sessionPool.contains(session)) {
 			return;
 		}
-		if (session.isDestroyed() || session.isBroken()) {
-			// 已销毁或 HSM 侧失效（broken）的会话不能归还回池：销毁句柄并补一个新会话（自愈）
+		if (session.requiresDeviceRecovery()) {
+			startDeviceRecovery();
+		}
+		if (recoveringDevice || session.isDestroyed() || session.isBroken()) {
 			if (session.isBroken()) {
 				logger.warn("Discarding a broken SDF session (HSM connection lost), opening a replacement.");
 			}
-			session.destroy();
+			discardSession(session);
 			replenishSession();
-			return;
 		}
-		sessionPool.offer(session);
-		logger.debug("Session returned to the pool. Pool size now: {}", sessionPool.size());
+		else {
+			sessionPool.add(session);
+			logger.debug("Session returned to the pool. Pool size now: {}", sessionPool.size());
+		}
+		notifyAll();
 	}
 
 	/**
 	 * 池未满时补开一个会话，保持池容量（在失效会话被销毁后调用）。
 	 */
 	private synchronized void replenishSession() {
-		if (shutdown) {
+		if (shutdown || allSessions.size() >= poolSize || !finishDeviceRecovery()) {
 			return;
 		}
-		if (sessionPool.size() >= poolSize) {
+		if (allSessions.isEmpty()) {
+			initializePool();
+			if (!sessionPool.isEmpty()) {
+				notifyAll();
+			}
 			return;
 		}
 		SDFSession session = openSession();
@@ -275,6 +326,7 @@ public class SDFSessionManager {
 			sessionPool.offer(session);
 			allSessions.add(session);
 			logger.info("Replenished SDF session pool ({} / {}).", sessionPool.size(), poolSize);
+			notifyAll();
 		}
 	}
 
@@ -310,6 +362,7 @@ public class SDFSessionManager {
 		}
 		sessionPool.clear();
 		resetDevice();
+		notifyAll();
 		logger.info("SDF session pool shut down complete.");
 	}
 
