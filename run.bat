@@ -21,6 +21,7 @@ REM --- Pre-flight Checks ---
 if not defined MAIN_JAR (
     echo Error: Main JAR file not found under target\.
     echo Please run 'mvn clean package' first.
+    if /I "%~1"=="demo" exit /b 1
     pause
     exit /b 1
 )
@@ -28,6 +29,7 @@ if not defined MAIN_JAR (
 if not exist "%MAIN_JAR%" (
     echo Error: Main JAR file not found at %MAIN_JAR%
     echo Please run 'mvn clean package' first.
+    if /I "%~1"=="demo" exit /b 1
     pause
     exit /b 1
 )
@@ -46,4 +48,5 @@ echo Classpath: %CP%
 
 java %JAVA_OPTS% -cp "%CP%" %MAIN_CLASS% %*
 
+if /I "%~1"=="demo" exit /b %ERRORLEVEL%
 pause

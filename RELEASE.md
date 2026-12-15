@@ -158,7 +158,7 @@ JCE 要求 provider jar 及其依赖 jar 由同一签名者签名（见 `pom.xml
    ```
    - **必须带 `-Prelease,gpg-signing`**：`release` 生成并发布 sources/javadoc/GPG 产物，`gpg-signing` 从本机 Maven settings 注入签名凭据。
    - 测试依赖真实 SDF 硬件，发布时保持 skipTests（pom 已默认 true）。
-   - 发布产物 = JCE 签名的瘦 jar + sources + javadoc + 各自的 `.asc` + 签名后的 `.pom`。
+   - 发布产物包含通过 JCE 签名的主 JAR、sources、javadoc、POM 以及各自的 GPG 签名。主 JAR 和 sources JAR 排除 `native/`。
 3. `autoPublish=true`：校验通过后 Central 自动发布。在 central.sonatype.com → Publish 页观察进度；成功后几分钟内可在 https://repo1.maven.org/maven2/org/liuzx/ 看到。
 4. 发布成功，把版本改回开发版本：
    ```bash

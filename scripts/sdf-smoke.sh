@@ -74,8 +74,9 @@ vendor_material() {
                 echo "${ROOT_DIR}/HSM/SHUDUN/SDF--aarch64-glibc2.31/libsdhsmcrypto.so|${ROOT_DIR}/HSM/SHUDUN/SDF--aarch64-glibc2.31"
             elif [[ -f "${ROOT_DIR}/HSM/SHUDUN/1.4.2/${ARCH}/linux/libsdhsmcrypto.so" ]]; then
                 echo "${ROOT_DIR}/HSM/SHUDUN/1.4.2/${ARCH}/linux/libsdhsmcrypto.so|${ROOT_DIR}/HSM/SHUDUN/1.4.2/conf"
+            elif [[ -f "${ROOT_DIR}/src/main/resources/native/shudun/linux-${ARCH}/libsdhsmcrypto.so" ]]; then
+                echo "${ROOT_DIR}/src/main/resources/native/shudun/linux-${ARCH}/libsdhsmcrypto.so|"
             else
-                # Fall back to the library bundled in the JAR for this platform.
                 echo "|"
             fi
             ;;

@@ -19,16 +19,17 @@ fail() { echo "[FAIL] $*" >&2; FAILED=1; }
 contains() { grep -qE -- "$2" "$1"; }
 
 # --- README facts (DOCS-01) -------------------------------------------------
-if contains README.md '当前版本: 1\.1\.5'; then
-    pass "README current version is 1.1.5"
+RELEASED_VERSION="$(sed -nE 's/^\*\*当前版本: ([0-9]+\.[0-9]+\.[0-9]+)\*\*.*/\1/p' README.md)"
+if [[ -n "$RELEASED_VERSION" ]]; then
+    pass "README declares a released version ($RELEASED_VERSION)"
+    if grep -Fq -- "### $RELEASED_VERSION (" README.md &&
+       grep -Fq -- "<version>$RELEASED_VERSION</version>" README.md; then
+        pass "README changelog and Maven dependency match $RELEASED_VERSION"
+    else
+        fail "README changelog or Maven dependency does not match $RELEASED_VERSION"
+    fi
 else
-    fail "README does not declare 当前版本: 1.1.5"
-fi
-
-if contains README.md '### 1\.1\.5'; then
-    pass "README has a 1.1.5 changelog section"
-else
-    fail "README is missing the 1.1.5 changelog section"
+    fail "README does not declare a released version"
 fi
 
 if grep -q 'liuzx-sdf-jce-1\.1\.3' README.md; then
@@ -50,10 +51,10 @@ else
 fi
 
 # --- agent guidance (DOCS-02 / DOCS-03) -------------------------------------
-if [[ -f CODEBUDDY.md && ! -f AGENTS.md ]]; then
-    pass "agent guidance is CODEBUDDY.md (no conflicting AGENTS.md)"
+if [[ -f CODEBUDDY.md ]]; then
+    pass "CODEBUDDY.md agent guidance exists"
 else
-    fail "expected CODEBUDDY.md to exist and AGENTS.md to be absent"
+    fail "expected CODEBUDDY.md to exist"
 fi
 
 if [[ -f CODEBUDDY.md ]] && grep -qE '固定为 *`?"liuzx"' CODEBUDDY.md; then

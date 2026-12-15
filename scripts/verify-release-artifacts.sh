@@ -3,9 +3,9 @@
 # verify-release-artifacts.sh <version> — BUILD-04 release gate.
 #
 # Checks that a released version produced the complete, signed artifact set:
-#   - main jar, -sources.jar, -javadoc.jar exist
+#   - main, sources, and javadoc JARs exist without bundled native resources
 #   - each has a non-empty .asc (GPG) sibling
-#   - the main jar and every target/lib dependency jar pass `jarsigner -verify`
+#   - the main JAR and every target/lib dependency JAR pass `jarsigner -verify`
 #   - <version> is a release version (not a SNAPSHOT)
 #
 # Exit codes: 0 OK · 1 verification failure · 2 usage/precondition error
@@ -29,8 +29,9 @@ FAILED=0
 fail() { echo "[FAIL] $*" >&2; FAILED=1; }
 pass() { echo "[PASS] $*"; }
 
+PROVIDER="target/liuzx-sdf-jce-${VERSION}.jar"
 ARTIFACTS=(
-    "target/liuzx-sdf-jce-${VERSION}.jar"
+    "${PROVIDER}"
     "target/liuzx-sdf-jce-${VERSION}-sources.jar"
     "target/liuzx-sdf-jce-${VERSION}-javadoc.jar"
 )
@@ -46,14 +47,19 @@ for artifact in "${ARTIFACTS[@]}"; do
     else
         fail "missing or empty GPG signature: ${artifact}.asc"
     fi
+    if ! entries="$(jar tf "${artifact}")"; then
+        fail "unable to list resources: ${artifact}"
+    elif grep -qE '^native/.*[^/]$' <<< "${entries}"; then
+        fail "unexpected native resources: ${artifact}"
+    fi
 done
 
-# Signatures of the provider jar and every dependency jar.
-if [[ -s "target/liuzx-sdf-jce-${VERSION}.jar" ]]; then
-    if jarsigner -verify "target/liuzx-sdf-jce-${VERSION}.jar" 2>&1 | grep -qE "jar 已验证|jar verified"; then
-        pass "signed: target/liuzx-sdf-jce-${VERSION}.jar"
+if [[ -s "${PROVIDER}" ]]; then
+    if verification="$(jarsigner -verify "${PROVIDER}" 2>&1)" &&
+        grep -qE "jar 已验证|jar verified" <<< "${verification}"; then
+        pass "signed: ${PROVIDER}"
     else
-        fail "unsigned or invalid: target/liuzx-sdf-jce-${VERSION}.jar"
+        fail "unsigned or invalid: ${PROVIDER}"
     fi
 fi
 if [[ -d target/lib ]]; then

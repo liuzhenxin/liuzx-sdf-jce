@@ -19,7 +19,7 @@
   - **ECDSA / EdDSA / DSA**: 内部密钥对的签名与验签（`SHA256withECDSA` / `EdDSA` / `SHA1withDSA`）。**注意：实测数盾 SDF 库不导出 `SDF_GenerateKeyPair_ECDSA/EDDSA/DSA` 等函数，这三个算法在数盾设备上不可用**；需使用导出这些函数的厂商库（如 Dysx）。
   - **摘要/HMAC**: SHA-1/SHA-224/SHA-256/SHA-384/SHA-512/MD5（硬件）、HmacSM3/HmacSHA1/HmacSHA256/HmacSHA512。
 - **硬件密钥支持**: 支持使用存储在密码设备内部的 SM2/RSA/SM4 密钥进行密码运算，私钥永不离开硬件。
-- **数盾 (Shudun) 厂商支持**: 内置数盾 SDF 动态库（Linux x86_64 / Linux aarch64 / Windows x86_64），通过 `classpath:` 机制随 JAR 打包分发，无需手动安装动态库即可使用。**注：数盾 SDF 库按变长布局读写 RSA 结构体**（bits + m[kb] + e[kb] + d[kb] + CRT 子区间），≤2048 位密钥各子区间整体平移，4096 位占满标准 `m[512]/e[512]` 结构；本 Provider 已按该布局适配（转换统一在 `RSAKeyConverter`），支持最大 4096 位。
+- **数盾 (Shudun) 厂商支持**: 支持 Linux x86_64、Linux aarch64 和 Windows x86_64 的外部数盾 SDF 动态库。**注：数盾 SDF 库按变长布局读写 RSA 结构体**（bits + m[kb] + e[kb] + d[kb] + CRT 子区间），≤2048 位密钥各子区间整体平移，4096 位占满标准 `m[512]/e[512]` 结构；本 Provider 已按该布局适配（转换统一在 `RSAKeyConverter`），支持最大 4096 位。
 - **跨平台**: 通过配置文件支持在不同操作系统和CPU架构（Linux/Windows/macOS, x86_64/aarch64）下加载对应的SDF动态库。
 - **可配置的日志系统**: 内置一个无第三方依赖的日志系统，支持通过配置文件开关、设置级别和输出路径。
 - **国际化**: 演示程序支持中英文切换。
@@ -29,11 +29,19 @@
 
 ## 📋 版本说明
 
-**当前版本: 1.1.5**（2026-09-25）
+**当前版本: 1.1.6**（2026-12-02）
 
-### 1.1.6（待发布）
+### 1.1.7（开发中）
+
+- **发布制品**：主 JAR 和源码 JAR 排除数盾动态库，使用外部库路径部署。
+
+- **JCE 调用示例**：新增非交互 `demo` 子命令，按算法演示内部签名、外部签名和加解密、摘要、对称加解密及 MAC。
+
+### 1.1.6 (2026-12-02)
 
 - **设备会话恢复**：重连前清理池中的旧会话，等借出的会话归还后再重建设备句柄。数盾设备重启后，`SDF_GetDeviceInfo` 返回的失效会话错误可触发同一 JVM 内恢复。
+- **消费方 façade**：支持按算法查询内部签名公钥，增加 RSA SHA-256 摘要签名和对应能力标志。
+- **海光设备配置**：新增 HG3X50 SDF 厂商配置。
 
 ### 1.1.5 (2026-09-25)
 
@@ -135,6 +143,51 @@ mvn clean package
 
 程序启动后，您可以选择语言，然后根据菜单提示测试各项功能。
 
+#### JCE 调用示例
+
+[`JceUsageDemo`](src/main/java/org/liuzx/jce/demo/JceUsageDemo.java) 提供可单独运行的 Java 8 示例，随 `1.1.7-SNAPSHOT` 源码构建。
+构建 JAR 后，通过 `run.sh` 或 `run.bat` 启动。算法演示需要能连接真实 SDF 密码设备，并在启动 JVM
+前按下方「配置」一节指定厂商、动态库和厂商配置。帮助和参数校验无需连接设备。
+
+```bash
+mvn clean package -Pjce-signing
+./run.sh demo --help
+./run.sh demo all
+```
+
+Windows 下使用 `run.bat demo --help` 或 `run.bat demo all`。也可以使用示例表中的子命令单独运行。
+
+| 子命令 | 调用示例 |
+| --- | --- |
+| `all` | 依次演示外部 RSA、外部 SM2、SM3、SM4 ECB 和 CBC |
+| `rsa-sign-internal <key-index>` | 读取已有 RSA 签名公钥，通过设备内私钥执行 `SHA256withRSA` 签名，再用公钥验签 |
+| `sm2-sign-internal <key-index>` | 使用已有 SM2 签名密钥执行 `SM3withSM2` 签名和验签 |
+| `rsa-external` | 生成临时 RSA-2048 密钥，演示 `SHA256withRSA` 签名验签和 `RSA/ECB/PKCS1Padding` 加解密 |
+| `sm2-external` | 生成独立的临时签名和加密密钥对，演示 `SM3withSM2` 及 `Cipher.SM2` |
+| `sm3` | 计算 `SM3("abc")` 并与已知摘要比较 |
+| `sm4-ecb`、`sm4-cbc` | 生成临时 128 位 SM4 密钥并执行 PKCS5Padding 加解密，CBC 使用硬件生成的 16 字节 IV |
+| `sm4-cfb`、`sm4-ofb`、`sm4-cbc-internal <key-index>` | 演示额外的 SM4 模式或使用已有设备内 SM4 密钥，需要相应厂商支持 |
+| `random`、`hmac-sm3`、`sm4-mac` | 生成硬件随机数，或计算并核对 MAC，需要相应厂商支持 |
+| `ecdsa`、`eddsa` | 使用临时外部密钥签名和验签，需要相应厂商支持 |
+
+内部密钥索引用设备中已有的对应类型索引。RSA 示例依赖设备能够导出签名公钥，数盾的
+RSA-4096 索引需通过 `RSAInternalKeyGenParameterSpec(int, RSAPublicKey)` 提供已有公钥。
+如果签名密钥需要 PIN，先在 Bash 中隐藏输入并导出 `LIUZX_DEMO_PIN`，用后清除。
+
+```bash
+read -r -p 'RSA signing key index: ' key_index
+read -r -s -p 'Key PIN: ' LIUZX_DEMO_PIN
+printf '\n'
+export LIUZX_DEMO_PIN
+./run.sh demo rsa-sign-internal "$key_index"
+unset LIUZX_DEMO_PIN key_index
+```
+
+Demo 校验签名和解密结果，不输出私钥、对称密钥或 PIN。
+退出码 `0` 表示演示通过，`1` 表示操作失败，`2` 表示参数错误。
+有设备时可用 `mvn test -Phardware-tests -Dtest=JceUsageDemoTest` 运行 Demo 测试。
+若要纳入内部签名测试，另设 `LIUZX_DEMO_RSA_SIGN_INDEX` 或 `LIUZX_DEMO_SM2_SIGN_INDEX`。
+
 ### 3. 非交互冒烟测试
 
 `scripts/sdf-smoke.sh` 会针对连接的真实密码机跑一组固定用例（设备会话、硬件随机数、
@@ -172,11 +225,11 @@ SMOKE_SM2_SIGN_INDEX=21 SMOKE_RSA_SIGN_INDEX=11 SMOKE_SM4_KEY_INDEX=1 \
 ### 4. 打包到密码机主机运行
 
 本机与密码机不是同一台（或不同架构）时，用 `scripts/pack-smoke.sh` 生成自包含测试包，
-内含 JAR、JNA/Gson 依赖、厂商原生库（若未随 JAR 内置）、**脱敏配置模板**和自动生成的
+内含 JAR、JNA/Gson 依赖、单独放置的厂商原生库、**脱敏配置模板**和自动生成的
 `run-smoke.sh`：
 
 ```bash
-# 数盾 aarch64（原生库已在 JAR 内）
+# 数盾 aarch64（原生库单独放在测试包的 lib/）
 PACK_VENDOR=Shudun PACK_ARCH=aarch64 scripts/pack-smoke.sh
 
 # SanSec aarch64（随包携带 libswsds.so）
@@ -285,14 +338,9 @@ CI 结果；真机验证仍由人工在连接设备的环境用 `-Phardware-test
 运行时可以通过系统属性覆盖默认厂商或动态库路径：
 
 ```bash
-# 使用 liuzx-nas 工程当前携带的数盾 SDF 动态库
-# （主 JAR 不含 Class-Path，依赖放在 target/lib 下，需用 -cp 指定）
+# 指定数盾动态库绝对路径，依赖由 -cp 指定
 java -Dliuzx.sdf.vendor=Shudun \
-  -cp target/liuzx-sdf-jce-<version>.jar:target/lib/* \
-  org.liuzx.jce.demo.Main
-
-# 直接指定某个动态库路径，优先级高于 vendor 配置
-java -Dliuzx.sdf.library.path=/usr/lib64/libsdhsmcrypto.so \
+  -Dliuzx.sdf.library.path=/usr/lib64/libsdhsmcrypto.so \
   -cp target/liuzx-sdf-jce-<version>.jar:target/lib/* \
   org.liuzx.jce.demo.Main
 
@@ -307,9 +355,8 @@ java -Dliuzx.sdf.profile.path=/etc/liuzx/sdf-profile.json \
 `liuzx.sdf.vendor` 可覆盖 profile 的 `defaultVendor`。短名称回退默认关闭，可通过
 `-Dliuzx.sdf.library.fallback-enabled=true` 启用（显式库路径不再屏蔽回退）。
 
-`Shudun` 原生库位于 `src/main/resources/native/shudun/`（Linux x86_64 / aarch64、Windows x86_64），
-运行时校验 SHA-256 后提取到权限受限的临时目录，并在当前 JVM 内复用。若厂商库还依赖同目录中的其他
-原生库，生产部署应使用外部目录和 `liuzx.sdf.library.path`。
+从 1.1.7 起，发布的 JAR 不含数盾原生库。部署时通过 `liuzx.sdf.library.path` 或外部 profile
+指定厂商库。源码中的 `src/main/resources/native/shudun/` 仍供本地测试验证 `classpath:` 加载和 SHA-256 校验。
 
 厂商设备打开采用**标准优先、扩展补救**：先调用标准 `SDF_OpenDevice`；若失败且配置了
 `liuzx.sdf.vendor-config.path`，再按能力探测 `SDF_OpenDeviceWithPath`（数盾 aarch64 / SanSec，
@@ -345,7 +392,7 @@ log.file=liuzx-jce.log
 
 ## 💻 使用示例
 
-### 通过 Maven 引入（发布到 Maven Central 后可用）
+### 通过 Maven 引入
 
 在 `pom.xml` 中声明依赖即可，`jna`/`gson` 会自动传递解析，无需手动配置：
 
@@ -353,13 +400,12 @@ log.file=liuzx-jce.log
 <dependency>
     <groupId>org.liuzx</groupId>
     <artifactId>liuzx-sdf-jce</artifactId>
-    <version>1.1.5</version>
+    <version>1.1.6</version>
 </dependency>
 ```
 
-> 注意：本库是**硬件相关**的 JCE Provider，运行时必须连接真实的 SDF 密码设备，
-> 并通过 `-Dliuzx.sdf.library.path=<库路径>` 或 `-Dliuzx.sdf.vendor=<厂商>` 指定动态库，
-> 或使用 jar 内随包分发的数盾动态库（`classpath:` 方式）。无硬件时仅能注册 Provider，密码运算会失败。
+运行硬件密码运算时，先连接 SDF 密码设备，再通过 `-Dliuzx.sdf.library.path=<外部库绝对路径>`
+或外部厂商 profile 选择动态库。若要使用不内嵌厂商库的本地开发版本，先运行 `mvn clean install`，再将依赖版本设为 `1.1.7-SNAPSHOT`。
 
 在您的Java项目中，可以像使用任何标准JCE Provider一样使用本库：
 

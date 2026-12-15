@@ -6,7 +6,7 @@
 
     <groupId>org.liuzx</groupId>
     <artifactId>liuzx-sdf-jce</artifactId>
-    <version>1.1.6-SNAPSHOT</version>
+    <version>1.1.7-SNAPSHOT</version>
 
     <name>liuzx-sdf-jce</name>
     <description>GM/T 0018-2012 SDF hardware Java Cryptography Extension (JCE) Provider.
@@ -129,12 +129,15 @@
                 </executions>
             </plugin>
 
-            <!-- 2. Configure the main JAR's manifest -->
+            <!-- 2. 主 JAR 使用部署环境提供的厂商动态库 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <version>3.2.2</version>
                 <configuration>
+                    <excludes>
+                        <exclude>native/**</exclude>
+                    </excludes>
                     <archive>
                         <manifest>
                             <!-- 不发 Class-Path：Central 使用方加载时 JCE 框架只验证 provider jar 本身，
@@ -159,8 +162,7 @@
                             <goal>sign</goal>
                         </goals>
                         <configuration>
-                            <!-- By default, this signs the main artifact, which is what we want.
-                                 口令来自 settings.xml 的 jce-signing profile，不写入本文件。 -->
+                            <!-- 口令来自 settings.xml 的 jce-signing profile，不写入本文件。 -->
                             <verbose>true</verbose>
                             <keystore>${jce.keystore}</keystore>
                             <alias>${jce.keystore.alias}</alias>
@@ -279,6 +281,11 @@
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-source-plugin</artifactId>
                         <version>3.4.0</version>
+                        <configuration>
+                            <excludes>
+                                <exclude>native/**</exclude>
+                            </excludes>
+                        </configuration>
                         <executions>
                             <execution>
                                 <id>attach-sources</id>

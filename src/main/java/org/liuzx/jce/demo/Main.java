@@ -17,6 +17,7 @@ import javax.crypto.spec.IvParameterSpec;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.security.interfaces.RSAPublicKey;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Scanner;
 
@@ -27,6 +28,10 @@ public class Main {
     private static final Scanner scanner = new Scanner(System.in);
 
     public static void main(String[] args) {
+        if (args.length > 0 && "demo".equalsIgnoreCase(args[0])) {
+            JceUsageDemo.main(Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         Security.addProvider(new LiuZXProvider());
         logger.info("JCE Provider '{}' registered successfully.", PROVIDER_NAME);
 
@@ -351,7 +356,7 @@ public class Main {
         KeyGenerator kg = KeyGenerator.getInstance("SM4", PROVIDER_NAME);
         kg.init(128);
         SecretKey secretKey = kg.generateKey();
-        logger.info(I18n.get("msg.sm4.key.generated") + ": {}", HexUtil.toHexString(secretKey.getEncoded()));
+        logger.info(I18n.get("msg.sm4.key.generated"));
         return secretKey;
     }
 
