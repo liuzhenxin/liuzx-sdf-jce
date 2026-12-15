@@ -6,6 +6,7 @@ import org.liuzx.jce.provider.SDFConfig;
 import org.liuzx.jce.provider.exception.SDFErrorConstants;
 import org.liuzx.jce.provider.log.LiuzxProviderLogger;
 
+import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
@@ -28,6 +29,8 @@ public class SDFSessionManager {
 	private static final int DEFAULT_POOL_SIZE = 16;
 
 	private static final long DEFAULT_TIMEOUT_MS = 5000;
+
+	private static volatile Integer lastOpenSessionReturnCode;
 
 	private final BlockingQueue<SDFSession> sessionPool;
 
@@ -70,6 +73,11 @@ public class SDFSessionManager {
 			}
 		}
 		return INSTANCE;
+	}
+
+	/** Returns the raw return code from the most recent {@code SDF_OpenSession} call. */
+	public static Integer getLastOpenSessionReturnCode() {
+		return lastOpenSessionReturnCode;
 	}
 
 	private SDFSessionManager(SDFLibrary sdfLibrary) {
@@ -132,6 +140,7 @@ public class SDFSessionManager {
 				}
 				Pointer[] phSessionHandle = new Pointer[1];
 				int rv = sdfLibrary.SDF_OpenSession(device, phSessionHandle);
+				lastOpenSessionReturnCode = rv;
 				if (rv == 0) {
 					if (phSessionHandle[0] == null || Pointer.nativeValue(phSessionHandle[0]) == 0L) {
 						logger.error("SDF_OpenSession returned success but produced a null session handle");
@@ -179,12 +188,22 @@ public class SDFSessionManager {
 				return null;
 			}
 			if (phDeviceHandle[0] == null || Pointer.nativeValue(phDeviceHandle[0]) == 0L) {
-				logger.error("SDF_OpenDevice returned success but produced a null device handle");
-				return null;
+				if (!allowSiqtNullDeviceHandle()) {
+					logger.error("SDF_OpenDevice returned success but produced a null device handle");
+					return null;
+				}
+				// SIQT 测试库不写设备句柄。JNA 传入原生 NULL，Java 侧仍能区分已打开和未初始化。
+				phDeviceHandle[0] = Pointer.createConstant(0L);
 			}
 			deviceHandle = phDeviceHandle[0];
 			return deviceHandle;
 		}
+	}
+
+	private static boolean allowSiqtNullDeviceHandle() {
+		return Boolean.getBoolean("liuzx.sdf.test.allow-null-device-handle")
+				&& !Boolean.getBoolean(SDFConfig.LIBRARY_FALLBACK_ENABLED_PROPERTY)
+				&& "libSIQT_sdf.so".equals(new File(System.getProperty(SDFConfig.LIBRARY_PATH_PROPERTY, "")).getName());
 	}
 
 	/** 关闭并清空全局设备句柄（设备失效重建或 shutdown 时使用）。 */

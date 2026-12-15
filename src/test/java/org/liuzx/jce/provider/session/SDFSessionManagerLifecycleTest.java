@@ -6,10 +6,13 @@ import org.junit.jupiter.api.Test;
 import org.liuzx.jce.jna.SDFLibrary;
 import org.liuzx.jce.jna.structure.DEVICEINFO;
 import org.liuzx.jce.provider.SDFConfig;
+import org.liuzx.jce.provider.mac.SDFMacSpi;
 import org.liuzx.jce.provider.exception.SDFErrorConstants;
 import org.liuzx.jce.provider.exception.SDFException;
 import org.liuzx.jce.provider.util.DeviceInfoUtil;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.lang.reflect.Constructor;
@@ -57,6 +60,50 @@ public class SDFSessionManagerLifecycleTest {
         assertEquals(0, manager.getAvailableSessionCount());
 
         manager.shutdown();
+    }
+
+    @Test
+    public void nullDeviceHandleRequiresBothSiqtLibraryAndTestOptIn() throws Exception {
+        String optIn = "liuzx.sdf.test.allow-null-device-handle";
+        String previousFlag = System.clearProperty(optIn);
+        String previousLibrary = System.getProperty(SDFConfig.LIBRARY_PATH_PROPERTY);
+        System.setProperty(SDFSessionManager.POOL_SIZE_PROPERTY, "1");
+        RestartingDevice device = new RestartingDevice();
+        device.omitDeviceHandle = true;
+        SDFSessionManager manager = newManager(device.library());
+        try {
+            System.setProperty(SDFConfig.LIBRARY_PATH_PROPERTY, "/etc/siqt/libSIQT_sdf.so");
+            assertThrows(IllegalStateException.class, manager::borrowSession);
+            System.setProperty(optIn, "true");
+            System.setProperty(SDFConfig.LIBRARY_PATH_PROPERTY, "/usr/lib64/libsdhsmcrypto.so");
+            assertThrows(IllegalStateException.class, manager::borrowSession);
+            assertEquals(0, device.sessionSequence.get());
+
+            System.setProperty(SDFConfig.LIBRARY_PATH_PROPERTY, "/etc/siqt/libSIQT_sdf.so");
+            device.omitSessionHandle = true;
+            assertThrows(IllegalStateException.class, manager::borrowSession);
+            device.omitSessionHandle = false;
+            try (SDFSession session = manager.borrowSession()) {
+                assertEquals(0L, Pointer.nativeValue(session.getDeviceHandle()));
+                assertEquals(1L, Pointer.nativeValue(session.getSessionHandle()));
+            }
+        }
+        finally {
+            manager.shutdown();
+            restoreProperty(optIn, previousFlag);
+            restoreProperty(SDFConfig.LIBRARY_PATH_PROPERTY, previousLibrary);
+        }
+        assertEquals(1, device.closedSessions.get());
+        assertEquals(1, device.closedDevices.get());
+    }
+
+    private static void restoreProperty(String name, String value) {
+        if (value == null) {
+            System.clearProperty(name);
+        }
+        else {
+            System.setProperty(name, value);
+        }
     }
 
     @Test
@@ -198,6 +245,41 @@ public class SDFSessionManagerLifecycleTest {
     }
 
     @Test
+    public void macCleanupCommunicationFailureDiscardsSessionAndPreservesPrimaryError() throws Exception {
+        System.setProperty(SDFSessionManager.POOL_SIZE_PROPERTY, "1");
+        RestartingDevice device = new RestartingDevice();
+        SDFSessionManager manager = newManager(device.library());
+        Field singleton = SDFSessionManager.class.getDeclaredField("INSTANCE");
+        singleton.setAccessible(true);
+        Object previous = singleton.get(null);
+        singleton.set(null, manager);
+        try {
+            Mac mac = new Mac(new SDFMacSpi.SM4(), null, "SM4MAC") { };
+            mac.init(new SecretKeySpec(new byte[16], "SM4"));
+            device.destroyKeyResult = SDFErrorConstants.SDR_COMMFAIL;
+            SDFException cleanup = assertThrows(SDFException.class, () -> mac.doFinal(new byte[16]));
+            assertEquals("SDF_DestroyKey", cleanup.getFunctionName());
+            assertEquals(SDFErrorConstants.SDR_COMMFAIL, cleanup.getErrorCode());
+            assertEquals(1, device.closedSessions.get());
+            assertEquals(1, manager.getAvailableSessionCount());
+
+            device.macResult = SDFErrorConstants.SDR_MACERR;
+            SDFException primary = assertThrows(SDFException.class, () -> mac.doFinal(new byte[16]));
+            assertEquals("SDF_CalculateMAC", primary.getFunctionName());
+            assertEquals(2, device.closedSessions.get());
+
+            device.destroyKeyResult = 0;
+            device.macResult = 0;
+            assertEquals(16, mac.doFinal(new byte[16]).length);
+            assertEquals(2, device.closedSessions.get());
+        }
+        finally {
+            singleton.set(null, previous);
+            manager.shutdown();
+        }
+    }
+
+    @Test
     public void ordinaryInputErrorKeepsTheSession() throws Exception {
         System.setProperty(SDFSessionManager.POOL_SIZE_PROPERTY, "1");
         RestartingDevice device = new RestartingDevice();
@@ -228,7 +310,10 @@ public class SDFSessionManagerLifecycleTest {
         private final AtomicInteger closedDevices = new AtomicInteger();
         private final AtomicInteger closedSessions = new AtomicInteger();
         private final AtomicInteger invalidProbes = new AtomicInteger();
+        private boolean omitDeviceHandle;
         private boolean omitSessionHandle;
+        private int macResult;
+        private int destroyKeyResult;
 
         private SDFLibrary library() {
             return (SDFLibrary) Proxy.newProxyInstance(SDFLibrary.class.getClassLoader(),
@@ -238,7 +323,9 @@ public class SDFSessionManagerLifecycleTest {
                                 if (!online.get()) {
                                     return SDFErrorConstants.SDR_COMMFAIL;
                                 }
-                                ((Pointer[]) args[0])[0] = new Pointer(generation.get());
+                                if (!omitDeviceHandle) {
+                                    ((Pointer[]) args[0])[0] = new Pointer(generation.get());
+                                }
                                 successfulDeviceOpens.incrementAndGet();
                                 return 0;
                             case "SDF_OpenSession":
@@ -247,6 +334,13 @@ public class SDFSessionManagerLifecycleTest {
                                     ((Pointer[]) args[1])[0] = new Pointer(device * 100 + sessionSequence.incrementAndGet());
                                 }
                                 return 0;
+                            case "SDF_ImportKey":
+                                ((Pointer[]) args[3])[0] = new Pointer(25);
+                                return 0;
+                            case "SDF_CalculateMAC":
+                                return macResult;
+                            case "SDF_DestroyKey":
+                                return destroyKeyResult;
                             case "SDF_GetDeviceInfo":
                                 long session = Pointer.nativeValue((Pointer) args[0]);
                                 if (session / 100 != generation.get()) {

@@ -19,7 +19,8 @@ final class SDFLibraryLoader {
     }
 
     static SDFLibrary loadLibrary() {
-        return loadLibrary(SDFConfig.getInstance(), path -> Native.load(path, SDFLibrary.class));
+        SDFLibrary library = loadLibrary(SDFConfig.getInstance(), path -> Native.load(path, SDFLibrary.class));
+        return SDFCallTrace.wrapIfEnabled(library, System.err);
     }
 
     static SDFLibrary loadLibrary(SDFConfig config, NativeLoader loader) {

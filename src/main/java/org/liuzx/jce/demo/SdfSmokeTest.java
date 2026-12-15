@@ -44,6 +44,9 @@ import java.util.List;
  *
  * <p>Exit code {@code 0} means every required check passed.</p>
  *
+ * <p>Use {@code --trace-sdf} to time native calls, {@code --skip-sm4-mac} for a control
+ * run, and {@code --probe-after-rsa} to check session availability after RSA.</p>
+ *
  * <p>Supported properties:</p>
  * <ul>
  *   <li>{@code liuzx.sdf.smoke.sm2SignIndex} + 环境变量 {@code LIUZX_SMOKE_PIN}</li>
@@ -69,6 +72,14 @@ public final class SdfSmokeTest {
     }
 
     public static void main(String[] args) {
+        List<String> options = Arrays.asList(args);
+        if (options.contains("--trace-sdf")) {
+            System.setProperty("liuzx.sdf.trace", "true");
+        }
+        List<String> required = new ArrayList<String>(Arrays.asList(REQUIRED));
+        if (options.contains("--probe-after-rsa")) {
+            required.add("session-after-rsa");
+        }
         banner();
         Security.addProvider(new LiuZXProvider());
 
@@ -87,9 +98,22 @@ public final class SdfSmokeTest {
                     + " standardVersion=" + info.getStandardVersion());
         });
 
+        Integer openDeviceRv = SDFDeviceOpener.getLastStandardReturnCode();
+        if (openDeviceRv != null) {
+            System.out.println(String.format("[smoke] SDF_OpenDevice raw return code=%d (0x%08X)",
+                    openDeviceRv, openDeviceRv));
+            System.out.println("[smoke] SDF_OpenDevice output handle="
+                    + (SDFDeviceOpener.isLastStandardHandleNull() ? "NULL" : "non-NULL"));
+        }
+        Integer openSessionRv = SDFSessionManager.getLastOpenSessionReturnCode();
+        if (openSessionRv != null) {
+            System.out.println(String.format("[smoke] SDF_OpenSession raw return code=%d (0x%08X)",
+                    openSessionRv, openSessionRv));
+        }
+
         if (FAILED.contains("device-session")) {
             System.out.println("[smoke] device/session unavailable; remaining hardware checks skipped");
-            summary();
+            summary(required);
             shutdownSessionManager();
             System.exit(1);
         }
@@ -142,7 +166,8 @@ public final class SdfSmokeTest {
 
         optional("sm4-ecb", "external SM4/ECB/PKCS5Padding round-trip", true, () -> sm4RoundTrip("SM4/ECB/PKCS5Padding"));
 
-        optional("sm4-mac", "SM4MAC over a block-aligned key", true, () -> {
+        boolean runMac = !options.contains("--skip-sm4-mac");
+        optional("sm4-mac", runMac ? "SM4MAC over a block-aligned key" : "disabled by --skip-sm4-mac", runMac, () -> {
             Mac mac = Mac.getInstance("SM4MAC", PROVIDER);
             mac.init(sm4Key());
             // Some devices (e.g. Shudun) require block-aligned MAC input; the caller pads.
@@ -165,11 +190,15 @@ public final class SdfSmokeTest {
             }
         });
 
+        if (options.contains("--probe-after-rsa")) {
+            check("session-after-rsa", "read device info after RSA", DeviceInfoUtil::getDeviceInfo);
+        }
+
         final char[] pin = smokePin();
         final String badPin = smokeBadPin();
         runFacadeChecks(pin, badPin);
         runInternalChecks(pin);
-        summary();
+        summary(required);
         shutdownSessionManager();
         System.exit(FAILED.isEmpty() ? 0 : 1);
     }
@@ -459,10 +488,10 @@ public final class SdfSmokeTest {
         return message.toString();
     }
 
-    private static void summary() {
+    private static void summary(List<String> required) {
         System.out.println();
         System.out.println("=== SDF smoke summary ===");
-        System.out.println("required: " + Arrays.toString(REQUIRED));
+        System.out.println("required: " + required);
         System.out.println("passed: " + PASSED.size() + " " + PASSED);
         System.out.println("failed: " + FAILED.size() + " " + FAILED);
         System.out.println("skipped/optional: " + SKIPPED.size() + " " + SKIPPED);

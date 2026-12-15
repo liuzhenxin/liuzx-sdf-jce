@@ -84,8 +84,10 @@ public class SDFMacSpi extends MacSpi {
         byte[] data = buffer.toByteArray();
         buffer.reset();
         try (SDFSession session = sessionManager.borrowSession()) {
-            SDFLibrary sdf = SDFLibrary.getInstance();
+            SDFLibrary sdf = sessionManager.getSdfLibrary();
             Pointer hKeyHandle = null;
+            byte[] result;
+            int destroyRv = 0;
             try {
                 if (internalKeyInfo != null) {
                     Pointer[] ph = new Pointer[1];
@@ -116,14 +118,19 @@ public class SDFMacSpi extends MacSpi {
                         data.length, mac, macLen);
                 session.checkResult(rv); if (rv != 0) throw new SDFException("SDF_CalculateMAC", rv);
 
-                byte[] result = new byte[macLen.getValue()];
+                result = new byte[macLen.getValue()];
                 System.arraycopy(mac, 0, result, 0, result.length);
-                return result;
             } finally {
                 if (hKeyHandle != null) {
-                    sdf.SDF_DestroyKey(session.getSessionHandle(), hKeyHandle);
+                    destroyRv = sdf.SDF_DestroyKey(session.getSessionHandle(), hKeyHandle);
+                    session.checkResult(destroyRv);
                 }
             }
+            // Report cleanup failure only when it won't mask a failed MAC operation.
+            if (destroyRv != 0) {
+                throw new SDFException("SDF_DestroyKey", destroyRv);
+            }
+            return result;
         }
     }
 

@@ -32,6 +32,10 @@ public final class SDFDeviceOpener {
 
     private static volatile String lastSuccessfulOperation = "uninitialized";
 
+    private static volatile Integer lastStandardReturnCode;
+
+    private static volatile boolean lastStandardHandleNull = true;
+
     private SDFDeviceOpener() {
     }
 
@@ -43,6 +47,16 @@ public final class SDFDeviceOpener {
      */
     public static String getLastSuccessfulOperation() {
         return lastSuccessfulOperation;
+    }
+
+    /** Returns the raw return code from the most recent {@code SDF_OpenDevice} call. */
+    public static Integer getLastStandardReturnCode() {
+        return lastStandardReturnCode;
+    }
+
+    /** Returns whether the most recent successful-code standard call produced no device handle. */
+    public static boolean isLastStandardHandleNull() {
+        return lastStandardHandleNull;
     }
 
     /**
@@ -57,10 +71,14 @@ public final class SDFDeviceOpener {
     public static int open(SDFLibrary sdf, Pointer[] phDeviceHandle, String vendorConfigPath) {
         // Standard entry point, available in every vendor library.
         int standardRv = sdf.SDF_OpenDevice(phDeviceHandle);
+        lastStandardReturnCode = standardRv;
+        lastStandardHandleNull = phDeviceHandle == null || phDeviceHandle.length == 0 || phDeviceHandle[0] == null;
         if (standardRv == 0) {
             lastSuccessfulOperation = OPEN_DEVICE;
             return 0;
         }
+        logger.warn("{} failed: raw return code={} (0x{})", OPEN_DEVICE, standardRv,
+                String.format("%08X", standardRv));
         if (vendorConfigPath == null) {
             return standardRv;
         }
@@ -110,5 +128,7 @@ public final class SDFDeviceOpener {
     static void resetCapabilities() {
         MISSING_SYMBOLS.clear();
         lastSuccessfulOperation = "uninitialized";
+        lastStandardReturnCode = null;
+        lastStandardHandleNull = true;
     }
 }
